@@ -13,7 +13,6 @@ import {
   AlarmClock,
   AlertTriangle,
   X,
-  Stethoscope,
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext.jsx';
 
@@ -55,16 +54,12 @@ export default function Sidebar({ open, onClose }) {
                     transform transition-transform lg:translate-x-0
                     ${open ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
-        <div className="h-16 px-5 flex items-center justify-between border-b border-slate-100">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-brand-600 flex items-center justify-center text-white">
-              <Stethoscope className="w-4 h-4" />
-            </div>
-            <div className="leading-tight">
-              <div className="text-sm font-semibold text-slate-800">Pharmacy IMS</div>
-              <div className="text-[11px] text-slate-500">Multi-branch inventory</div>
-            </div>
-          </div>
+        <div className="h-16 px-4 flex items-center justify-between border-b border-slate-100">
+          <img
+            src="/logo.png"
+            alt="CFC Health Care Pharmacy"
+            className="h-9 w-auto object-contain"
+          />
           <button className="lg:hidden btn-ghost p-1.5" onClick={onClose} aria-label="Close menu">
             <X className="w-4 h-4" />
           </button>

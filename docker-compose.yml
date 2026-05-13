@@ -28,7 +28,7 @@ services:
       MONGO_DB: ${MONGO_DB:-pharmacy}
       JWT_SECRET: ${JWT_SECRET:-change-me-please-this-is-not-secure}
       JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-720}
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@pharmacy.local}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@cfcpharmacy.local}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
       PHARMACIST_PASSWORD: ${PHARMACIST_PASSWORD:-pharma123}
     depends_on:

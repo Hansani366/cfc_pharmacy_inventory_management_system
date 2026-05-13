@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 720
 
-    admin_email: str = "admin@pharmacy.local"
+    admin_email: str = "admin@cfcpharmacy.local"
     admin_password: str = "admin123"
     pharmacist_password: str = "pharma123"
 

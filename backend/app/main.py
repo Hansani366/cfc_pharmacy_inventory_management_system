@@ -26,7 +26,7 @@ async def lifespan(_app: FastAPI):
     await close_mongo_connection()
 
 
-app = FastAPI(title="Pharmacy Inventory API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="CFC Pharmacy Inventory API", version="1.0.0", lifespan=lifespan)
 
 # CORS — nginx proxies same-origin in prod, but allow * for dev convenience.
 app.add_middleware(
