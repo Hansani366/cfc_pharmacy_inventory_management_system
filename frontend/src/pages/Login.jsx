@@ -96,13 +96,6 @@ export default function Login() {
               {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Sign in'}
             </button>
           </form>
-
-          <div className="mt-6 text-xs text-slate-500 leading-relaxed">
-            Default seeded accounts:<br />
-            <span className="font-mono">admin@cfcpharmacy.local / admin123</span><br />
-            <span className="font-mono">maharagama@cfcpharmacy.local / pharma123</span><br />
-            <span className="font-mono">kandy@cfcpharmacy.local / pharma123</span>
-          </div>
         </div>
       </div>
     </div>
