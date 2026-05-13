@@ -19,6 +19,7 @@ services:
       start_period: 20s
 
   backend:
+    image: ${BACKEND_IMAGE:-pharmacy_backend:local}
     build:
       context: ./backend
     container_name: pharmacy_backend
@@ -40,6 +41,7 @@ services:
       - "8000"
 
   frontend:
+    image: ${FRONTEND_IMAGE:-pharmacy_frontend:local}
     build:
       context: ./frontend
     container_name: pharmacy_frontend
@@ -47,7 +49,9 @@ services:
     depends_on:
       - backend
     ports:
-      - "80:80"
+      # Host 8083 chosen because 80/443/8000/8005/8082 are already in use on the shared server.
+      # The host's system nginx reverse-proxies cfc-ims.cyberone.lk -> 127.0.0.1:8083.
+      - "8083:80"
     networks:
       - pharmacy_net
 
