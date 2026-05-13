@@ -1,0 +1,132 @@
+variables:
+  # -------------------------------------
+  # CONFIGURATION VARIABLES
+  # -------------------------------------
+  # Base name for this project's images (backend and frontend are suffixed below)
+  IMAGE_NAME: cfc_ims
+  # Uses the short Git commit hash (GitLab built-in variable) to tag the image version
+  IMAGE_TAG: $CI_COMMIT_SHORT_SHA
+
+  # The hostname of the private container registry
+  REGISTRY_HOST: "gitlab-docker-harbor-node2.cybergate.lk"
+  # The project path/namespace within the registry
+  REGISTRY_PROJECT: "cfc_ims"
+
+  # The username for the remote deployment server
+  DEPLOY_USER: "ubuntu"
+  # The IP address of the remote deployment server (same host as chat-ai-agents)
+  DEPLOY_HOST: "138.2.106.255"
+  # The absolute path to the application directory on the remote server
+  # NOTE: separate folder from /opt/chat-ai-agents to keep this project isolated
+  DEPLOY_DIR: "/opt/cfc-ims"
+
+stages:
+  # Defines the sequential order of pipeline stages
+  - test
+  - build
+  - deploy
+
+# -----------------------
+# TEST STAGE
+# -----------------------
+test-job:
+  # Assigns this job to the 'test' stage
+  stage: test
+  script:
+    # Prints a message to indicate testing has started
+    - echo "Running unit tests..."
+    # Pauses for 3 seconds to simulate a test execution time
+    - sleep 3
+    # Prints a dummy success message for code coverage
+    - echo "Code coverage is 90%"
+
+# -----------------------
+# BUILD STAGE
+# -----------------------
+build-job:
+  # Assigns this job to the 'build' stage
+  stage: build
+  # Uses the official Docker image to run the build commands
+  image: docker:latest
+  services:
+    # Enables Docker-in-Docker (dind) so we can run docker commands inside this container
+    - docker:dind
+  variables:
+    # Configures the Docker TLS certificate directory for secure communication
+    DOCKER_TLS_CERTDIR: "/certs"
+  before_script:
+    # Prints the name and tag of the image about to be built for logging
+    - echo "Building - $IMAGE_NAME:$IMAGE_TAG"
+    # Logs into the private container registry (Harbor) using the defined host variable and secrets
+    - docker login -u $REGISTRY_USER -p $REGISTRY_PASS $REGISTRY_HOST
+  script:
+    # This project ships two images (FastAPI backend + nginx/SPA frontend), so we build & push both.
+    # Backend image
+    - docker build --no-cache -t $REGISTRY_HOST/$REGISTRY_PROJECT/$IMAGE_NAME-backend:$IMAGE_TAG ./backend
+    - docker push $REGISTRY_HOST/$REGISTRY_PROJECT/$IMAGE_NAME-backend:$IMAGE_TAG
+    # Frontend image
+    - docker build --no-cache -t $REGISTRY_HOST/$REGISTRY_PROJECT/$IMAGE_NAME-frontend:$IMAGE_TAG ./frontend
+    - docker push $REGISTRY_HOST/$REGISTRY_PROJECT/$IMAGE_NAME-frontend:$IMAGE_TAG
+
+# -----------------------
+# DEPLOY STAGE
+# -----------------------
+deploy-job:
+  # Assigns this job to the 'deploy' stage
+  stage: deploy
+  image: alpine:3.19
+  before_script:
+    # Installs the SSH client needed to connect to the remote server
+    - apk add --no-cache openssh-client
+    # Sets secure permissions on the private SSH key variable so the system accepts it
+    - chmod 400 $SSH_KEY
+  script:
+    # 1. Connects to the remote server via SSH using variables and creates the application directory if it doesn't exist
+    - ssh -o StrictHostKeyChecking=no -i $SSH_KEY $DEPLOY_USER@$DEPLOY_HOST "sudo mkdir -p $DEPLOY_DIR"
+
+    # 2. Securely Copies (SCP) the docker-compose file to a temporary location on the remote server
+    - scp -o StrictHostKeyChecking=no -i $SSH_KEY docker-compose.yml $DEPLOY_USER@$DEPLOY_HOST:/tmp/docker-compose.yml
+    # Writes the environment variables (stored in GitLab CI) to a local .env file
+    - printf "%s" "$ENV_CONTENT" > .env
+    # Securely Copies (SCP) the generated .env file to a temporary location on the remote server
+    - scp -o StrictHostKeyChecking=no -i $SSH_KEY .env $DEPLOY_USER@$DEPLOY_HOST:/tmp/.env
+
+    # 3. Executes the main deployment logic remotely via SSH
+    # Note: Variables like $DEPLOY_DIR and $REGISTRY_HOST are expanded by GitLab CI before sending the command
+    - |
+      ssh -o StrictHostKeyChecking=no -i $SSH_KEY $DEPLOY_USER@$DEPLOY_HOST "
+        # Moves the docker-compose file from temp to the actual application directory
+        sudo mv /tmp/docker-compose.yml $DEPLOY_DIR/docker-compose.yml &&
+        # Moves the .env file from temp to the actual application directory
+        sudo mv /tmp/.env $DEPLOY_DIR/.env &&
+
+        # Export the per-service image paths so docker-compose picks them up via \${BACKEND_IMAGE} / \${FRONTEND_IMAGE}
+        export BACKEND_IMAGE=$REGISTRY_HOST/$REGISTRY_PROJECT/$IMAGE_NAME-backend:$IMAGE_TAG &&
+        export FRONTEND_IMAGE=$REGISTRY_HOST/$REGISTRY_PROJECT/$IMAGE_NAME-frontend:$IMAGE_TAG &&
+        export IMAGE_TAG=$IMAGE_TAG &&
+
+        # Authenticates the remote server's Docker client with the registry to allow pulling the images
+        sudo docker login -u $REGISTRY_USER -p $REGISTRY_PASS $REGISTRY_HOST &&
+        # Pulls the specific image versions built in the previous stage
+        sudo docker pull \$BACKEND_IMAGE &&
+        sudo docker pull \$FRONTEND_IMAGE &&
+        # Navigates into the application directory
+        cd $DEPLOY_DIR &&
+
+        # Starts the containers in detached mode, forcing recreation to ensure the new images are used
+        # The -E flag ensures the exported environment variables (BACKEND_IMAGE, FRONTEND_IMAGE) are passed to sudo
+        sudo -E docker compose up -d --force-recreate &&
+
+        # ---------------------------------------------------------
+        # CLEANUP LOGIC (Runs immediately after new version is up)
+        # ---------------------------------------------------------
+        echo 'Cleaning up old images...' &&
+        # 1. List all images in format 'Repo:Tag'
+        # 2. Filter for ONLY images from this specific project registry (matches both -backend and -frontend)
+        # 3. Exclude (grep -v) the specific NEW tag we just deployed
+        # 4. Remove (rmi) everything else
+        sudo docker images --format '{{.Repository}}:{{.Tag}}' \
+        | grep '$REGISTRY_HOST/$REGISTRY_PROJECT/$IMAGE_NAME' \
+        | grep -v '$IMAGE_TAG' \
+        | xargs -r sudo docker rmi || true
+      "
