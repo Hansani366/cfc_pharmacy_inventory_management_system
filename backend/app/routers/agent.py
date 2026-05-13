@@ -1,0 +1,262 @@
+"""Read-only endpoints designed for an external chat agent.
+
+The agent receives a natural-language question, resolves it to an availability
+lookup, and renders a response. Existing /api/stock and /api/medicines work,
+but return per-batch rows and require multiple round trips to resolve names →
+ids → batches → aggregates. This module collapses that into one call with a
+chat-friendly response shape.
+
+Auth: reuses the existing bearer JWT and requires `admin` so the agent always
+sees every branch.
+"""
+
+import re
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from motor.motor_asyncio import AsyncIOMotorDatabase
+
+from ..database import get_db
+from ..deps import require_admin
+from ..models import to_object_id
+
+router = APIRouter()
+
+
+def _today_iso() -> str:
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+@router.get("/availability")
+async def availability(
+    q: str | None = Query(default=None, description="Medicine name, generic name, or SKU fragment"),
+    branch: str | None = Query(
+        default=None,
+        description="Branch id, or a fragment of branch name / district",
+    ),
+    include_expired: bool = Query(
+        default=False,
+        description="If false (default), skip batches with expiry_date <= today",
+    ),
+    limit: int = Query(default=10, ge=1, le=50, description="Max medicines to return"),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+) -> dict:
+    """Aggregate medicine availability for a chat agent.
+
+    Provide at least one of `q` (medicine) or `branch`. Both may be names or
+    ids — names are matched case-insensitively against multiple fields, so an
+    agent can pass user-typed strings directly.
+    """
+    if not q and not branch:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Provide at least one of `q` (medicine) or `branch`",
+        )
+
+    branch_oids, branches_matched = await _resolve_branches(db, branch)
+    if branch and not branch_oids:
+        return {
+            "query": {"medicine": q, "branch": branch, "include_expired": include_expired},
+            "branches_searched": [],
+            "matches": [],
+            "note": "No branch matched the supplied identifier or name fragment.",
+        }
+
+    meds = await _resolve_medicines(db, q, limit)
+    if q and not meds:
+        return {
+            "query": {"medicine": q, "branch": branch, "include_expired": include_expired},
+            "branches_searched": _branches_summary(branches_matched) if branch else None,
+            "matches": [],
+            "note": "No medicine matched the supplied query.",
+        }
+
+    # If only branch given (no q), fall back to "every medicine that has stock
+    # in those branches" — bounded by limit.
+    med_ids = [m["_id"] for m in meds] if meds else None
+
+    stock_match: dict = {"quantity": {"$gt": 0}}
+    if not include_expired:
+        stock_match["expiry_date"] = {"$gt": _today_iso()}
+    if med_ids is not None:
+        stock_match["medicine_id"] = {"$in": med_ids}
+    if branch_oids is not None:
+        stock_match["branch_id"] = {"$in": branch_oids}
+
+    pipeline = [
+        {"$match": stock_match},
+        {"$group": {
+            "_id": {"m": "$medicine_id", "b": "$branch_id"},
+            "quantity": {"$sum": "$quantity"},
+            "batches_count": {"$sum": 1},
+            "nearest_expiry": {"$min": "$expiry_date"},
+        }},
+    ]
+    agg = [d async for d in db.stocks.aggregate(pipeline)]
+
+    # Build per-medicine bucket of branch rows
+    by_med: dict = {}
+    seen_med_ids: set = set()
+    seen_branch_ids: set = set()
+    for row in agg:
+        m_id = row["_id"]["m"]
+        b_id = row["_id"]["b"]
+        seen_med_ids.add(m_id)
+        seen_branch_ids.add(b_id)
+        by_med.setdefault(m_id, []).append({
+            "branch_id": b_id,
+            "quantity": int(row["quantity"]),
+            "batches_count": int(row["batches_count"]),
+            "nearest_expiry": row["nearest_expiry"],
+        })
+
+    # If no q was given we discovered medicines via the aggregation — fetch
+    # their catalog rows now, capped by limit, ordered by total quantity desc.
+    if meds is None or not meds:
+        if seen_med_ids:
+            totals = sorted(
+                ((m_id, sum(r["quantity"] for r in rows)) for m_id, rows in by_med.items()),
+                key=lambda x: x[1],
+                reverse=True,
+            )[:limit]
+            top_ids = [t[0] for t in totals]
+            meds_by_id = {
+                m["_id"]: m
+                async for m in db.medicines.find({"_id": {"$in": top_ids}})
+            }
+            meds = [meds_by_id[i] for i in top_ids if i in meds_by_id]
+        else:
+            meds = []
+
+    branch_lookup = {
+        b["_id"]: b
+        async for b in db.branches.find({"_id": {"$in": list(seen_branch_ids)}})
+    }
+
+    matches: list[dict] = []
+    for m in meds:
+        rows = by_med.get(m["_id"], [])
+        out_rows: list[dict] = []
+        for r in rows:
+            br = branch_lookup.get(r["branch_id"])
+            if not br:
+                continue
+            qty = r["quantity"]
+            reorder = int(m.get("reorder_level") or 0)
+            out_rows.append({
+                "branch_id": str(r["branch_id"]),
+                "branch_name": br.get("name"),
+                "district": br.get("district"),
+                "quantity": qty,
+                "batches_count": r["batches_count"],
+                "nearest_expiry": r["nearest_expiry"],
+                "below_reorder": qty <= reorder if reorder else False,
+            })
+        out_rows.sort(key=lambda x: x["quantity"], reverse=True)
+        total_qty = sum(r["quantity"] for r in out_rows)
+        matches.append({
+            "medicine": {
+                "id": str(m["_id"]),
+                "name": m.get("name"),
+                "generic_name": m.get("generic_name"),
+                "sku": m.get("sku"),
+                "manufacturer": m.get("manufacturer"),
+                "unit": m.get("unit"),
+                "price": m.get("price"),
+                "reorder_level": m.get("reorder_level"),
+            },
+            "summary": {
+                "total_quantity": total_qty,
+                "branch_count": len(out_rows),
+                "in_stock": total_qty > 0,
+            },
+            "branches": out_rows,
+        })
+
+    return {
+        "query": {"medicine": q, "branch": branch, "include_expired": include_expired},
+        "branches_searched": _branches_summary(branches_matched) if branch else None,
+        "matches": matches,
+    }
+
+
+@router.get("/branches")
+async def list_branches_for_agent(
+    q: str | None = Query(default=None, description="Fragment of branch name or district"),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+) -> list[dict]:
+    """Lean branch list for an agent that needs to resolve a user-uttered branch name.
+
+    Mirrors `/api/branches` but supports a fuzzy `q` and trims the payload to
+    fields useful for natural-language matching.
+    """
+    filt: dict = {}
+    if q:
+        safe = re.escape(q.strip())
+        filt["$or"] = [
+            {"name": {"$regex": safe, "$options": "i"}},
+            {"district": {"$regex": safe, "$options": "i"}},
+        ]
+    rows = [b async for b in db.branches.find(filt).sort("name", 1)]
+    return [
+        {
+            "id": str(b["_id"]),
+            "name": b.get("name"),
+            "district": b.get("district"),
+            "is_active": b.get("is_active", True),
+        }
+        for b in rows
+    ]
+
+
+# ---------- helpers ----------
+
+async def _resolve_branches(
+    db: AsyncIOMotorDatabase, branch: str | None,
+) -> tuple[list | None, list[dict]]:
+    """Returns (list-of-ObjectIds-or-None, matched-branch-docs).
+
+    None means "no branch filter" (caller did not specify branch). An empty
+    list means "the caller specified a branch but nothing matched".
+    """
+    if not branch:
+        return None, []
+    b_oid = to_object_id(branch)
+    if b_oid is not None:
+        docs = [b async for b in db.branches.find({"_id": b_oid})]
+    else:
+        safe = re.escape(branch.strip())
+        docs = [
+            b async for b in db.branches.find(
+                {"$or": [
+                    {"name": {"$regex": safe, "$options": "i"}},
+                    {"district": {"$regex": safe, "$options": "i"}},
+                ]}
+            ).sort("name", 1)
+        ]
+    return [b["_id"] for b in docs], docs
+
+
+async def _resolve_medicines(
+    db: AsyncIOMotorDatabase, q: str | None, limit: int,
+) -> list[dict]:
+    if not q:
+        return []
+    safe = re.escape(q.strip())
+    cursor = db.medicines.find(
+        {"$or": [
+            {"name": {"$regex": safe, "$options": "i"}},
+            {"generic_name": {"$regex": safe, "$options": "i"}},
+            {"sku": {"$regex": safe, "$options": "i"}},
+        ]}
+    ).sort("name", 1).limit(limit)
+    return [m async for m in cursor]
+
+
+def _branches_summary(docs: list[dict]) -> list[dict]:
+    return [
+        {"id": str(b["_id"]), "name": b.get("name"), "district": b.get("district")}
+        for b in docs
+    ]

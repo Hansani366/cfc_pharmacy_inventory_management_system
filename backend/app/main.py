@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .database import close_mongo_connection, connect_to_mongo, get_db
 from .routers import (
+    agent,
     auth,
     branches,
     categories,
@@ -52,3 +53,4 @@ app.include_router(medicines.router, prefix="/api/medicines", tags=["medicines"]
 app.include_router(stock.router, prefix="/api/stock", tags=["stock"])
 app.include_router(transfers.router, prefix="/api/transfers", tags=["transfers"])
 app.include_router(dashboard.router, prefix="/api/dashboard", tags=["dashboard"])
+app.include_router(agent.router, prefix="/api/agent", tags=["agent"])
