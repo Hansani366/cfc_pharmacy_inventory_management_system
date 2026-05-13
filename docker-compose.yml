@@ -1,0 +1,59 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: pharmacy_mongo
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-root}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-rootpass}
+      MONGO_INITDB_DATABASE: ${MONGO_DB:-pharmacy}
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - pharmacy_net
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  backend:
+    build:
+      context: ./backend
+    container_name: pharmacy_backend
+    restart: unless-stopped
+    environment:
+      MONGO_URI: mongodb://${MONGO_USER:-root}:${MONGO_PASSWORD:-rootpass}@mongo:27017/${MONGO_DB:-pharmacy}?authSource=admin
+      MONGO_DB: ${MONGO_DB:-pharmacy}
+      JWT_SECRET: ${JWT_SECRET:-change-me-please-this-is-not-secure}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-720}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@pharmacy.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+      PHARMACIST_PASSWORD: ${PHARMACIST_PASSWORD:-pharma123}
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - pharmacy_net
+    expose:
+      - "8000"
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: pharmacy_frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+    networks:
+      - pharmacy_net
+
+volumes:
+  mongo_data:
+
+networks:
+  pharmacy_net:
+    driver: bridge

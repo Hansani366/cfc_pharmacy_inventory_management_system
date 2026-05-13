@@ -1,0 +1,54 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from .database import close_mongo_connection, connect_to_mongo, get_db
+from .routers import (
+    auth,
+    branches,
+    categories,
+    dashboard,
+    medicines,
+    stock,
+    suppliers,
+    transfers,
+    users,
+)
+from .seed import seed_if_empty
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    await connect_to_mongo()
+    await seed_if_empty(get_db())
+    yield
+    await close_mongo_connection()
+
+
+app = FastAPI(title="Pharmacy Inventory API", version="1.0.0", lifespan=lifespan)
+
+# CORS — nginx proxies same-origin in prod, but allow * for dev convenience.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/api/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
+app.include_router(users.router, prefix="/api/users", tags=["users"])
+app.include_router(branches.router, prefix="/api/branches", tags=["branches"])
+app.include_router(categories.router, prefix="/api/categories", tags=["categories"])
+app.include_router(suppliers.router, prefix="/api/suppliers", tags=["suppliers"])
+app.include_router(medicines.router, prefix="/api/medicines", tags=["medicines"])
+app.include_router(stock.router, prefix="/api/stock", tags=["stock"])
+app.include_router(transfers.router, prefix="/api/transfers", tags=["transfers"])
+app.include_router(dashboard.router, prefix="/api/dashboard", tags=["dashboard"])
