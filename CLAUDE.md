@@ -1,0 +1,64 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Common commands
+
+The project is designed to run as a Docker Compose stack — there is no local Python venv or root-level package manifest.
+
+```bash
+# First-time setup: copy env, then build & start (nginx on :80, mongo healthcheck-gated)
+cp .env.example .env
+docker compose up --build
+
+# Iterate on backend code (no auto-reload in the container)
+docker compose restart backend
+
+# Reset everything (also drops the mongo volume → triggers re-seed on next start)
+docker compose down -v && docker compose up --build
+
+# Frontend dev server (Vite on :5173) — backend must be reachable; set VITE_API_BASE if not behind nginx
+cd frontend && npm install && npm run dev
+cd frontend && npm run build         # produces dist/ that nginx serves in the prod image
+```
+
+There is no test suite, linter, or formatter configured in this repo — don't invent commands for those. Smoke-test by hitting `GET /api/health` and logging in via the seeded credentials in [readme.md](readme.md).
+
+## Architecture
+
+### Request path
+Browser → nginx (`frontend` container, port 80) → FastAPI (`backend` container, port 8000) → MongoDB. nginx serves the built SPA at `/` and reverse-proxies `/api/*` to the backend (see [frontend/nginx.conf](frontend/nginx.conf)). Same-origin in prod, so CORS is wide-open only for dev convenience ([backend/app/main.py](backend/app/main.py)).
+
+### Backend (FastAPI + Motor, no ORM)
+- **Stored documents are plain dicts, not Pydantic models.** Pydantic schemas in [backend/app/schemas.py](backend/app/schemas.py) validate request bodies only. Responses go through `doc_out` / `docs_out` ([backend/app/models.py](backend/app/models.py)), which stringifies ObjectIds, ISO-formats datetimes, and **strips `password_hash`** — always return through these helpers, never raw Motor documents.
+- **ObjectId conversion is centralized** in `to_object_id` ([backend/app/models.py:13](backend/app/models.py#L13)). It returns `None` for invalid input rather than raising; callers must check and return 400/404 themselves. Routers consistently use this pattern.
+- **Indexes are ensured at startup** in `_ensure_indexes` ([backend/app/database.py:34](backend/app/database.py#L34)). Uniqueness is enforced on `users.email`, `branches.name`, `categories.name`, `medicines.sku`, and the `(medicine_id, branch_id, batch_no)` triple on `stocks` — that triple is the natural key for a stock row.
+- **Seeding only runs when the `users` collection is empty** ([backend/app/seed.py](backend/app/seed.py), called from `main.lifespan`). Adding/changing seed data after first boot requires `docker compose down -v`.
+- **Email validation is deliberately permissive** ([backend/app/schemas.py:7](backend/app/schemas.py#L7)) so that `.local` TLDs used by seeded accounts (e.g. `admin@pharmacy.local`) pass — don't swap in `EmailStr`.
+
+### Auth & branch scoping (read before touching any router)
+JWT bearer tokens; two roles: `admin` and `pharmacist`. The critical helper is `scope_branch(requested, user)` in [backend/app/deps.py:36](backend/app/deps.py#L36):
+- **Admin** can request any `branch_id`, and `None` means "all branches".
+- **Pharmacist** is forced to their own `branch_id`; any mismatch returns 403.
+
+Every router that accepts a `branch_id` query/body must route it through `scope_branch`. Transfers have an extra constraint — pharmacists can only transfer *out of* their own branch ([backend/app/routers/transfers.py:30](backend/app/routers/transfers.py#L30)).
+
+### Stock domain model
+- A `stocks` row is a per-batch lot at a specific branch: `(medicine_id, branch_id, batch_no)` is unique, with `quantity`, `expiry_date`, `cost_price`, `supplier_id`.
+- All mutations go through atomic `find_one_and_update` with a `quantity: {$gte: …}` guard so we can't oversell ([backend/app/routers/stock.py](backend/app/routers/stock.py), [backend/app/routers/transfers.py](backend/app/routers/transfers.py)). Don't introduce read-then-write patterns here.
+- Every mutation also writes to `transactions` (the audit log). Transfers write **two** rows — `transfer_out` at the source and `transfer_in` at the destination — linked by `related_branch_id`.
+- The "low stock" endpoint is an aggregation that compares per-batch sums against `medicines.reorder_level` ([backend/app/routers/stock.py:152](backend/app/routers/stock.py#L152)); "expiring" filters on `expiry_date <= today+days`.
+- Routers eagerly join medicine/branch/supplier names via an `_enrich` step so the SPA doesn't N+1.
+
+### Frontend (React 18 + Vite + Tailwind + React Router + axios + react-query)
+- All routes except `/login` are wrapped in `ProtectedRoute` → `Layout`; the `branches` and `users` routes additionally require `adminOnly` ([frontend/src/App.jsx](frontend/src/App.jsx)).
+- `AuthContext` holds `{ user, token, activeBranchId }`. The JWT and `activeBranchId` persist to `localStorage`. On login, pharmacists are pinned to their own branch; admins default to "all branches" (empty string) and can switch via the topbar. List/detail pages pass `activeBranchId` as a query parameter — keep that convention.
+- The axios client ([frontend/src/api/client.js](frontend/src/api/client.js)) injects the bearer token and globally redirects to `/login` on any 401. Use `apiErrorMessage(err)` to extract FastAPI's `detail` (string or validation-error array) into a toast-friendly message.
+- API base defaults to `/api` (same-origin via nginx). Override with `VITE_API_BASE` when running `npm run dev` against a backend on another host/port.
+
+## Conventions worth preserving
+
+- New routers go in `backend/app/routers/`, wired in [backend/app/main.py](backend/app/main.py) with prefix `/api/<name>`.
+- Pass IDs as strings across the wire; convert with `to_object_id` at the edge and only store ObjectIds in Mongo.
+- When a pharmacist endpoint accepts a `branch_id`, route it through `scope_branch` — do not re-implement the role check.
+- Audit any stock-changing path by writing to `transactions` with `type ∈ {in, out, transfer_in, transfer_out}` and the actor's `user_id`.
