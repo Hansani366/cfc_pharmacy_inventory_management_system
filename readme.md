@@ -1,6 +1,6 @@
-# Pharmacy Inventory Management System
+# CFC Pharmacy Inventory Management System
 
-A multi-branch pharmacy inventory system built with **React + Vite + Tailwind CSS** on the front end, **FastAPI + Python** on the back end, **MongoDB** for storage, and **nginx** as the front door. Everything runs through **Docker Compose**.
+A multi-branch CFC Pharmacy inventory system built with **React + Vite + Tailwind CSS** on the front end, **FastAPI + Python** on the back end, **MongoDB** for storage, and **nginx** as the front door. Everything runs through **Docker Compose**.
 
 ## Features
 
@@ -24,11 +24,15 @@ Once the services are healthy, open **http://localhost** in your browser.
 
 ### Default credentials
 
-| Role                          | Email                | Password  |
-|-------------------------------|----------------------|-----------|
-| Admin                         | admin@pharmacy.local | admin123  |
-| Pharmacist (Main / Colombo)   | main@pharmacy.local  | pharma123 |
-| Pharmacist (Branch 2 / Kandy) | kandy@pharmacy.local | pharma123 |
+The first run seeds one admin and two flagship pharmacist accounts. The other 52 branches exist but have no pharmacist login — the admin can create those via the user management page.
+
+| Role       | Email                            | Password    | Branch                                    |
+| ---------- | -------------------------------- | ----------- | ----------------------------------------- |
+| Admin      | `admin@pharmacy.local`           | `admin123`  | — (all branches)                          |
+| Pharmacist | `maharagama@cfcpharmacy.local`   | `pharma123` | Maharagama Mega Pharmacy                  |
+| Pharmacist | `kandy@cfcpharmacy.local`        | `pharma123` | Kandy (CFC Healthcare Premium Pharmacy)   |
+
+Override the defaults via `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `PHARMACIST_PASSWORD` in `.env`. Seeding only runs when the `users` collection is empty, so changes to the seed config after first boot require `docker compose down -v` to take effect.
 
 > Change these in `.env` before deploying anywhere real.
 
