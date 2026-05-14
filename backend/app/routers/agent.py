@@ -216,11 +216,16 @@ async def list_branches_for_agent(
     """
     filt: dict = {}
     if q:
-        safe = re.escape(q.strip())
-        filt["$or"] = [
-            {"name": {"$regex": safe, "$options": "i"}},
-            {"district": {"$regex": safe, "$options": "i"}},
-        ]
+        tokens = [t for t in q.strip().split() if t]
+        if tokens:
+            token_clauses = [
+                {"$or": [
+                    {"name":     {"$regex": re.escape(t), "$options": "i"}},
+                    {"district": {"$regex": re.escape(t), "$options": "i"}},
+                ]}
+                for t in tokens
+            ]
+            filt = token_clauses[0] if len(token_clauses) == 1 else {"$and": token_clauses}
     rows = [b async for b in db.branches.find(filt).sort("name", 1)]
     return [
         {
@@ -249,15 +254,21 @@ async def _resolve_branches(
     if b_oid is not None:
         docs = [b async for b in db.branches.find({"_id": b_oid})]
     else:
-        safe = re.escape(branch.strip())
-        docs = [
-            b async for b in db.branches.find(
-                {"$or": [
-                    {"name": {"$regex": safe, "$options": "i"}},
-                    {"district": {"$regex": safe, "$options": "i"}},
-                ]}
-            ).sort("name", 1)
+        # Tokenize so "Premium Kandy" matches "Kandy (CFC Healthcare Premium
+        # Pharmacy)" — every whitespace-separated token must appear somewhere
+        # in name OR district (any order).
+        tokens = [t for t in branch.strip().split() if t]
+        if not tokens:
+            return [], []
+        token_clauses = [
+            {"$or": [
+                {"name":     {"$regex": re.escape(t), "$options": "i"}},
+                {"district": {"$regex": re.escape(t), "$options": "i"}},
+            ]}
+            for t in tokens
         ]
+        filt = token_clauses[0] if len(token_clauses) == 1 else {"$and": token_clauses}
+        docs = [b async for b in db.branches.find(filt).sort("name", 1)]
     return [b["_id"] for b in docs], docs
 
 
