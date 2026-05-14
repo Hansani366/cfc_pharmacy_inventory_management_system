@@ -35,8 +35,9 @@ The main endpoint. Resolves a medicine query against the catalog, optionally res
 | `branch`          | string  | —       | A branch ObjectId, or a fragment of branch name or district. Optional if `q` is set.                   |
 | `include_expired` | boolean | `false` | When `false`, batches with `expiry_date <= today` are skipped.                                         |
 | `limit`           | int     | `10`    | Max medicines returned (1–50).                                                                         |
+| `offset`          | int     | `0`     | Skip this many medicines — pair with `limit` to page through long results.                             |
 
-At least one of `q` or `branch` must be provided. If only `branch` is set, the response lists the medicines with the largest quantities at that branch (capped by `limit`).
+At least one of `q` or `branch` must be provided. If only `branch` is set, the response lists the medicines with the largest quantities at that branch (capped by `limit`, offset by `offset`).
 
 ### Response shape
 
@@ -75,9 +76,18 @@ At least one of `q` or `branch` must be provided. If only `branch` is set, the r
         }
       ]
     }
-  ]
+  ],
+  "pagination": {
+    "offset": 0,
+    "limit": 10,
+    "returned": 1,
+    "total": 1,
+    "has_more": false
+  }
 }
 ```
+
+`pagination.total` is the total number of medicines that match the query (or, in branch-only mode, the total number of medicines with stock at that branch). `has_more` is `true` when the agent should fetch the next page with `offset = offset + returned`.
 
 Empty-result responses include a `note` describing whether the medicine, the branch, or both failed to resolve. `branches` inside a match may be empty if the medicine exists in the catalog but is unstocked at the requested branch(es).
 

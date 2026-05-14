@@ -39,6 +39,7 @@ async def availability(
         description="If false (default), skip batches with expiry_date <= today",
     ),
     limit: int = Query(default=10, ge=1, le=50, description="Max medicines to return"),
+    offset: int = Query(default=0, ge=0, description="Skip this many medicines (for pagination)"),
     db: AsyncIOMotorDatabase = Depends(get_db),
     _admin: dict = Depends(require_admin),
 ) -> dict:
@@ -47,6 +48,10 @@ async def availability(
     Provide at least one of `q` (medicine) or `branch`. Both may be names or
     ids — names are matched case-insensitively against multiple fields, so an
     agent can pass user-typed strings directly.
+
+    `offset` lets the agent page through a long list (e.g. "show me the next
+    25 medicines at Premium Kandy"). The response includes a `pagination`
+    block with `total`, `has_more`, and the echoed `offset`/`limit`.
     """
     if not q and not branch:
         raise HTTPException(
@@ -60,16 +65,21 @@ async def availability(
             "query": {"medicine": q, "branch": branch, "include_expired": include_expired},
             "branches_searched": [],
             "matches": [],
+            "pagination": {"offset": offset, "limit": limit, "returned": 0, "total": 0, "has_more": False},
             "note": "No branch matched the supplied identifier or name fragment.",
         }
 
-    meds = await _resolve_medicines(db, q, limit)
+    meds, meds_total = await _resolve_medicines(db, q, limit, offset)
     if q and not meds:
         return {
             "query": {"medicine": q, "branch": branch, "include_expired": include_expired},
             "branches_searched": _branches_summary(branches_matched) if branch else None,
             "matches": [],
-            "note": "No medicine matched the supplied query.",
+            "pagination": {"offset": offset, "limit": limit, "returned": 0, "total": meds_total, "has_more": False},
+            "note": (
+                "No more medicines at this offset." if meds_total and offset >= meds_total
+                else "No medicine matched the supplied query."
+            ),
         }
 
     # If only branch given (no q), fall back to "every medicine that has stock
@@ -113,14 +123,17 @@ async def availability(
 
     # If no q was given we discovered medicines via the aggregation — fetch
     # their catalog rows now, capped by limit, ordered by total quantity desc.
+    branch_only_total = 0
     if meds is None or not meds:
         if seen_med_ids:
-            totals = sorted(
+            totals_sorted = sorted(
                 ((m_id, sum(r["quantity"] for r in rows)) for m_id, rows in by_med.items()),
                 key=lambda x: x[1],
                 reverse=True,
-            )[:limit]
-            top_ids = [t[0] for t in totals]
+            )
+            branch_only_total = len(totals_sorted)
+            page = totals_sorted[offset:offset + limit]
+            top_ids = [t[0] for t in page]
             meds_by_id = {
                 m["_id"]: m
                 async for m in db.medicines.find({"_id": {"$in": top_ids}})
@@ -174,10 +187,19 @@ async def availability(
             "branches": out_rows,
         })
 
+    total = meds_total if q else branch_only_total
+    returned = len(matches)
     return {
         "query": {"medicine": q, "branch": branch, "include_expired": include_expired},
         "branches_searched": _branches_summary(branches_matched) if branch else None,
         "matches": matches,
+        "pagination": {
+            "offset": offset,
+            "limit": limit,
+            "returned": returned,
+            "total": total,
+            "has_more": (offset + returned) < total,
+        },
     }
 
 
@@ -240,19 +262,25 @@ async def _resolve_branches(
 
 
 async def _resolve_medicines(
-    db: AsyncIOMotorDatabase, q: str | None, limit: int,
-) -> list[dict]:
+    db: AsyncIOMotorDatabase, q: str | None, limit: int, offset: int = 0,
+) -> tuple[list[dict], int]:
+    """Returns (page of catalog rows, total count matching `q`).
+
+    When `q` is None, this returns ([], 0) — the branch-only path in the
+    caller handles pagination from the stock aggregation instead.
+    """
     if not q:
-        return []
+        return [], 0
     safe = re.escape(q.strip())
-    cursor = db.medicines.find(
-        {"$or": [
-            {"name": {"$regex": safe, "$options": "i"}},
-            {"generic_name": {"$regex": safe, "$options": "i"}},
-            {"sku": {"$regex": safe, "$options": "i"}},
-        ]}
-    ).sort("name", 1).limit(limit)
-    return [m async for m in cursor]
+    filt = {"$or": [
+        {"name": {"$regex": safe, "$options": "i"}},
+        {"generic_name": {"$regex": safe, "$options": "i"}},
+        {"sku": {"$regex": safe, "$options": "i"}},
+    ]}
+    total = await db.medicines.count_documents(filt)
+    cursor = db.medicines.find(filt).sort("name", 1).skip(offset).limit(limit)
+    rows = [m async for m in cursor]
+    return rows, total
 
 
 def _branches_summary(docs: list[dict]) -> list[dict]:
