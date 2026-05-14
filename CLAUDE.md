@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 The project is designed to run as a Docker Compose stack — there is no local Python venv or root-level package manifest.
 
 ```bash
-# First-time setup: copy env, then build & start (nginx on :80, mongo healthcheck-gated)
+# First-time setup: copy env, then build & start
 cp .env.example .env
 docker compose up --build
 
@@ -22,12 +22,14 @@ cd frontend && npm install && npm run dev
 cd frontend && npm run build         # produces dist/ that nginx serves in the prod image
 ```
 
+The frontend container publishes on **host port 8083** (not 80) — the host's system nginx reverse-proxies `cfc-ims.cyberone.lk` → `127.0.0.1:8083`. So locally the app is at `http://localhost:8083`, and curl/health checks should target that port.
+
 There is no test suite, linter, or formatter configured in this repo — don't invent commands for those. Smoke-test by hitting `GET /api/health` and logging in via the seeded credentials in [readme.md](readme.md).
 
 ## Architecture
 
 ### Request path
-Browser → nginx (`frontend` container, port 80) → FastAPI (`backend` container, port 8000) → MongoDB. nginx serves the built SPA at `/` and reverse-proxies `/api/*` to the backend (see [frontend/nginx.conf](frontend/nginx.conf)). Same-origin in prod, so CORS is wide-open only for dev convenience ([backend/app/main.py](backend/app/main.py)).
+Browser → nginx (`frontend` container, host :8083 → container :80) → FastAPI (`backend` container, port 8000) → MongoDB. nginx serves the built SPA at `/` and reverse-proxies `/api/*` to the backend (see [frontend/nginx.conf](frontend/nginx.conf)). Same-origin in prod, so the wide-open CORS in [backend/app/main.py](backend/app/main.py) is for dev convenience only.
 
 ### Backend (FastAPI + Motor, no ORM)
 - **Stored documents are plain dicts, not Pydantic models.** Pydantic schemas in [backend/app/schemas.py](backend/app/schemas.py) validate request bodies only. Responses go through `doc_out` / `docs_out` ([backend/app/models.py](backend/app/models.py)), which stringifies ObjectIds, ISO-formats datetimes, and **strips `password_hash`** — always return through these helpers, never raw Motor documents.
@@ -49,6 +51,13 @@ Every router that accepts a `branch_id` query/body must route it through `scope_
 - Every mutation also writes to `transactions` (the audit log). Transfers write **two** rows — `transfer_out` at the source and `transfer_in` at the destination — linked by `related_branch_id`.
 - The "low stock" endpoint is an aggregation that compares per-batch sums against `medicines.reorder_level` ([backend/app/routers/stock.py:152](backend/app/routers/stock.py#L152)); "expiring" filters on `expiry_date <= today+days`.
 - Routers eagerly join medicine/branch/supplier names via an `_enrich` step so the SPA doesn't N+1.
+
+### Agent API (`/api/agent`)
+Read-only endpoints designed for an external chat AI agent — see [AGENT_API.md](AGENT_API.md) for the full contract. Key points to preserve when editing [backend/app/routers/agent.py](backend/app/routers/agent.py):
+- **Admin role required** so the agent can see every branch.
+- Medicine search regex-escapes the user query before substring-matching `name`/`generic_name`/`sku` — keep that escape in place.
+- Branch resolver splits on whitespace and requires *every* token to appear in `name` or `district` (order-agnostic), or accepts a raw ObjectId. Don't regress this to a single-substring match.
+- Responses include a `pagination` block and aggregate per-branch quantity + `nearest_expiry` + `below_reorder` so the agent can answer "where is it / when does it run out / when does it expire" in one call.
 
 ### Frontend (React 18 + Vite + Tailwind + React Router + axios + react-query)
 - All routes except `/login` are wrapped in `ProtectedRoute` → `Layout`; the `branches` and `users` routes additionally require `adminOnly` ([frontend/src/App.jsx](frontend/src/App.jsx)).
