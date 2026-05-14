@@ -120,7 +120,7 @@ curl -H "Authorization: Bearer $TOKEN" \
 ### Behaviour notes
 
 - Medicine search is a case-insensitive regex against `name`, `generic_name`, and `sku`. The query is regex-escaped server-side so special characters in user input are safe.
-- Branch search is a case-insensitive regex against `name` and `district`. An exact ObjectId is also accepted.
+- Branch search splits the query on whitespace and requires *every* token to appear (case-insensitively) in `name` or `district` — order-agnostic, so `"Premium Kandy"` resolves the same row as `"Kandy Premium"` or `"Kandy CFC Premium"`. An exact ObjectId is also accepted and bypasses the token match.
 - Quantities are summed across all batches; `nearest_expiry` is the soonest expiry among them (the next batch the pharmacy will lose).
 - `below_reorder` compares the per-branch aggregated quantity against the catalog's `reorder_level` and is useful for warning the user when a medicine is technically in stock but about to run out.
 - Branches in each match are sorted by quantity descending — the agent can read the first entry as "best place to get this".
