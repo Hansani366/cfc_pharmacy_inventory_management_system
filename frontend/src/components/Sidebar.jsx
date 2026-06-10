@@ -13,6 +13,9 @@ import {
   AlarmClock,
   AlertTriangle,
   MessageSquareWarning,
+  FileImage,
+  ShoppingBag,
+  Contact,
   X,
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -85,6 +88,14 @@ export default function Sidebar({ open, onClose }) {
 
           <div className="space-y-1">
             <div className="px-3 text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-1">
+              Operations
+            </div>
+            <Item to="/prescriptions" icon={FileImage} label="Prescriptions" />
+            <Item to="/orders" icon={ShoppingBag} label="Orders" />
+          </div>
+
+          <div className="space-y-1">
+            <div className="px-3 text-[11px] uppercase tracking-wider text-slate-400 font-semibold mb-1">
               Inventory
             </div>
             <Item to="/stock" icon={Boxes} label="Stock" />
@@ -102,6 +113,7 @@ export default function Sidebar({ open, onClose }) {
               </div>
               <Item to="/branches" icon={Building2} label="Branches" />
               <Item to="/users" icon={Users} label="Users" />
+              <Item to="/customers" icon={Contact} label="Customers" />
               <Item to="/feedback" icon={MessageSquareWarning} label="Feedback" />
             </div>
           )}

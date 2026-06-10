@@ -190,6 +190,7 @@ async def availability(
                 "unit": m.get("unit"),
                 "price": m.get("price"),
                 "reorder_level": m.get("reorder_level"),
+                "is_otc": bool(m.get("is_otc", False)),
             },
             "summary": {
                 "total_quantity": total_qty,
@@ -260,6 +261,77 @@ async def list_branches_for_agent(
         }
         for b in rows
     ]
+
+
+@router.get("/orders")
+async def order_status_for_agent(
+    phone: str = Query(min_length=7, description="Customer phone (WhatsApp identity)"),
+    reference: str | None = Query(default=None, description="OD-/RS-/RX- reference"),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+    _admin: dict = Depends(require_admin),
+) -> dict:
+    """Chat-friendly status lookup: a customer's recent orders, reservations
+    and prescriptions — or one specific reference. The phone is always
+    required and must match, so one customer can never read another's records.
+    Quoted prescriptions include the full quote so the agent can present it
+    for confirmation."""
+    ref = (reference or "").strip().upper()
+
+    def _order_lean(o: dict) -> dict:
+        return {
+            "reference": o.get("reference"),
+            "kind": "order" if o.get("order_type") != "reservation" else "reservation",
+            "order_type": o.get("order_type"),
+            "status": o.get("status"),
+            "branch_name": o.get("branch_name"),
+            "items": [{"name": i.get("name"), "quantity": i.get("quantity"), "unit": i.get("unit")}
+                      for i in (o.get("items") or [])],
+            "total_lkr": o.get("total"),
+            "requires_prescription_at_pickup": o.get("requires_prescription_at_pickup", False),
+            "hold_expires_at": (o.get("hold_expires_at").isoformat()
+                                if o.get("hold_expires_at") else None),
+            "prescription_reference": o.get("prescription_reference"),
+            "created_at": o.get("created_at").isoformat() if o.get("created_at") else None,
+        }
+
+    def _rx_lean(p: dict) -> dict:
+        quote = p.get("quote") or None
+        return {
+            "reference": p.get("reference"),
+            "kind": "prescription",
+            "status": p.get("status"),
+            "branch_name": p.get("branch_name"),
+            "rejected_reason": p.get("rejected_reason") or None,
+            "order_reference": p.get("order_reference"),
+            "quote": ({
+                "items": [{"name": i.get("name"), "quantity": i.get("quantity"),
+                           "unit_price": i.get("unit_price"), "line_total": i.get("line_total")}
+                          for i in quote.get("items", [])],
+                "total_lkr": quote.get("total"),
+                "note": quote.get("note"),
+                "quoted_by_name": quote.get("quoted_by_name"),
+            } if quote else None),
+            "created_at": p.get("created_at").isoformat() if p.get("created_at") else None,
+        }
+
+    if ref:
+        if ref.startswith("RX"):
+            p = await db.prescriptions.find_one({"reference": ref, "customer_phone": phone})
+            return {"results": [_rx_lean(p)] if p else [],
+                    "note": None if p else "No prescription with that reference for this customer."}
+        o = await db.orders.find_one({"reference": ref, "customer_phone": phone})
+        return {"results": [_order_lean(o)] if o else [],
+                "note": None if o else "No order with that reference for this customer."}
+
+    orders = [o async for o in db.orders.find({"customer_phone": phone})
+              .sort("created_at", -1).limit(10)]
+    rxs = [p async for p in db.prescriptions.find({"customer_phone": phone})
+           .sort("created_at", -1).limit(5)]
+    results = [_order_lean(o) for o in orders] + [_rx_lean(p) for p in rxs]
+    return {
+        "results": results,
+        "note": None if results else "No orders or prescriptions found for this customer yet.",
+    }
 
 
 # ---------- helpers ----------
