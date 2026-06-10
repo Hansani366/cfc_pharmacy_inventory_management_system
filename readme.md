@@ -24,15 +24,16 @@ Once the services are healthy, open **http://localhost** in your browser.
 
 ### Default credentials
 
-The first run seeds one admin and two flagship pharmacist accounts. The other 52 branches exist but have no pharmacist login — the admin can create those via the user management page.
+The first run seeds one admin, a chat-agent service account, and two flagship pharmacist accounts. The other 52 branches exist but have no pharmacist login — the admin can create those via the user management page.
 
 | Role       | Email                            | Password    | Branch                                    |
 | ---------- | -------------------------------- | ----------- | ----------------------------------------- |
 | Admin      | `admin@pharmacy.local`           | `admin123`  | — (all branches)                          |
+| Admin (service) | `agent@pharmacy.local`      | `agent123`  | — (used by the chat AI agent, not humans) |
 | Pharmacist | `maharagama@cfcpharmacy.local`   | `pharma123` | Maharagama Mega Pharmacy                  |
 | Pharmacist | `kandy@cfcpharmacy.local`        | `pharma123` | Kandy (CFC Healthcare Premium Pharmacy)   |
 
-Override the defaults via `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `PHARMACIST_PASSWORD` in `.env`. Seeding only runs when the `users` collection is empty, so changes to the seed config after first boot require `docker compose down -v` to take effect.
+Override the defaults via `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `PHARMACIST_PASSWORD`, `AGENT_EMAIL`, and `AGENT_PASSWORD` in `.env`. Seeding only runs when the `users` collection is empty, so changes to the seed config after first boot require `docker compose down -v` to take effect.
 
 > Change these in `.env` before deploying anywhere real.
 

@@ -19,7 +19,7 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost/api/agent/availability?q
 
 Tokens expire after `JWT_EXPIRE_MINUTES` (default 720, i.e. 12 hours). For a long-running agent, either re-login on 401 or raise that value via `.env`.
 
-> **Recommendation if you productionise this:** add a dedicated service account (admin role, password rotated out of band) rather than reusing the human admin login.
+> **Service account (Phase 1):** the seed now creates a dedicated chat-agent identity — `AGENT_EMAIL` / `AGENT_PASSWORD` in `.env` (default `agent@pharmacy.local` / `agent123`), admin role. The agent should log in with this account, not the human admin login, so its secret rotates independently and its activity is distinguishable.
 
 ---
 
@@ -120,6 +120,7 @@ curl -H "Authorization: Bearer $TOKEN" \
 ### Behaviour notes
 
 - Medicine search is a case-insensitive regex against `name`, `generic_name`, and `sku`. The query is regex-escaped server-side so special characters in user input are safe.
+- **Typo tolerance:** when the substring match finds nothing, the endpoint falls back to fuzzy similarity (difflib, threshold 0.72, scored against full names, generic names, and their individual words). Fuzzy responses set `query.match_type` to `"fuzzy"` (vs `"exact"`) and include a `note` telling the agent to confirm the intended medicine with the user before stating availability. A query that fails both passes returns the usual empty-result shape.
 - Branch search splits the query on whitespace and requires *every* token to appear (case-insensitively) in `name` or `district` — order-agnostic, so `"Premium Kandy"` resolves the same row as `"Kandy Premium"` or `"Kandy CFC Premium"`. An exact ObjectId is also accepted and bypasses the token match.
 - Quantities are summed across all batches; `nearest_expiry` is the soonest expiry among them (the next batch the pharmacy will lose).
 - `below_reorder` compares the per-branch aggregated quantity against the catalog's `reorder_level` and is useful for warning the user when a medicine is technically in stock but about to run out.
@@ -141,12 +142,41 @@ Lean branch list intended for the agent to disambiguate user-uttered branch name
 
 ```json
 [
-  { "id": "65f...", "name": "Kandy (CFC Healthcare Premium Pharmacy)", "district": "Kandy", "is_active": true },
-  { "id": "65f...", "name": "Pallekele (Keells Supermarket)",          "district": "Kandy", "is_active": true }
+  {
+    "id": "65f...",
+    "name": "Kandy (CFC Healthcare Premium Pharmacy)",
+    "district": "Kandy",
+    "is_active": true,
+    "branch_type": "premium",
+    "opening_hours": "8:00 AM – 10:00 PM daily",
+    "services": ["Prescription dispensing", "OTC medicines", "Pharmacist consultation", "Blood pressure check"],
+    "phone": "",
+    "address": "Kandy (CFC Healthcare Premium Pharmacy), Kandy"
+  }
 ]
 ```
 
-`GET /api/branches` returns the same data with the full doc shape; this variant is just trimmed and supports `q` for convenience.
+`branch_type` is one of `mega` / `premium` / `supermarket`; `opening_hours` and `services` are seeded placeholders per outlet type until CFC supplies per-branch data. `GET /api/branches` returns the same data with the full doc shape; this variant is just trimmed and supports `q` for convenience.
+
+---
+
+## `POST /api/feedback`
+
+Customer feedback / complaint tickets (Phase 1). Any authenticated account may create (the chat agent uses its service account); listing (`GET /api/feedback`, filterable by `status` / `category`) and status changes (`PATCH /api/feedback/{id}`) are admin-only, surfaced in the SPA under **Admin → Feedback**.
+
+```bash
+curl -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  http://localhost:8083/api/feedback -d '{
+    "category": "quality_issue",
+    "message": "Customer reports expired Paracetamol syrup bought at Kandy on 8 June.",
+    "customer_name": "Nimal",
+    "branch": "Kandy (CFC Healthcare Premium Pharmacy)",
+    "conversation_id": "1234",
+    "source": "chat"
+  }'
+```
+
+Response includes a human-friendly `reference` (sequential, e.g. `"FB-00042"`) plus `status: "open"` — the agent quotes the reference back to the customer. `category` ∈ `complaint | feedback | suggestion | quality_issue | other`; `status` ∈ `open | in_progress | resolved`.
 
 ---
 

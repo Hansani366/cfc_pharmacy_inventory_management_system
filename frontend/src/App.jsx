@@ -16,6 +16,7 @@ import StockOut from './pages/StockOut.jsx';
 import Transfers from './pages/Transfers.jsx';
 import Expiring from './pages/Expiring.jsx';
 import LowStock from './pages/LowStock.jsx';
+import Feedback from './pages/Feedback.jsx';
 
 export default function App() {
   return (
@@ -55,6 +56,14 @@ export default function App() {
         <Route path="transfers" element={<Transfers />} />
         <Route path="expiring" element={<Expiring />} />
         <Route path="low-stock" element={<LowStock />} />
+        <Route
+          path="feedback"
+          element={
+            <ProtectedRoute adminOnly>
+              <Feedback />
+            </ProtectedRoute>
+          }
+        />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

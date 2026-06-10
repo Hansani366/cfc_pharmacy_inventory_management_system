@@ -54,10 +54,14 @@ Every router that accepts a `branch_id` query/body must route it through `scope_
 
 ### Agent API (`/api/agent`)
 Read-only endpoints designed for an external chat AI agent — see [AGENT_API.md](AGENT_API.md) for the full contract. Key points to preserve when editing [backend/app/routers/agent.py](backend/app/routers/agent.py):
-- **Admin role required** so the agent can see every branch.
-- Medicine search regex-escapes the user query before substring-matching `name`/`generic_name`/`sku` — keep that escape in place.
+- **Admin role required** so the agent can see every branch. The agent logs in with the seeded **service account** (`AGENT_EMAIL`/`AGENT_PASSWORD`, default `agent@pharmacy.local`), not the human admin.
+- Medicine search regex-escapes the user query before substring-matching `name`/`generic_name`/`sku` — keep that escape in place. When the substring pass finds nothing, `_fuzzy_resolve_medicines` falls back to difflib similarity (threshold 0.72 against names, generic names, and their words) and flags the response `query.match_type: "fuzzy"` + a cautionary `note` — the chat agent relies on that flag to present results as "did you mean…?", so don't drop it.
 - Branch resolver splits on whitespace and requires *every* token to appear in `name` or `district` (order-agnostic), or accepts a raw ObjectId. Don't regress this to a single-substring match.
+- `/api/agent/branches` also returns `branch_type` / `opening_hours` / `services` (seeded placeholders by outlet type in [backend/app/seed.py](backend/app/seed.py)).
 - Responses include a `pagination` block and aggregate per-branch quantity + `nearest_expiry` + `below_reorder` so the agent can answer "where is it / when does it run out / when does it expire" in one call.
+
+### Feedback tickets (`/api/feedback`)
+Customer feedback/complaints captured by the chat agent ([backend/app/routers/feedback.py](backend/app/routers/feedback.py)). POST is open to any authenticated user and returns a sequential human-friendly `reference` (`FB-00042`, allocated via an atomic `$inc` on the `counters` collection); GET/PATCH are admin-only and back the SPA's **Admin → Feedback** triage page. `status` ∈ open/in_progress/resolved.
 
 ### Frontend (React 18 + Vite + Tailwind + React Router + axios + react-query)
 - All routes except `/login` are wrapped in `ProtectedRoute` → `Layout`; the `branches` and `users` routes additionally require `adminOnly` ([frontend/src/App.jsx](frontend/src/App.jsx)).
