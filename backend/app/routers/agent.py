@@ -12,6 +12,7 @@ sees every branch.
 
 import re
 from datetime import datetime, timezone
+from difflib import SequenceMatcher
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
@@ -70,15 +71,26 @@ async def availability(
         }
 
     meds, meds_total = await _resolve_medicines(db, q, limit, offset)
+
+    # Typo tolerance: when the exact (substring) match finds nothing, fall back
+    # to fuzzy similarity over the catalog so "Panodol" still surfaces
+    # "Panadol"-like rows. Results are flagged `match_type: "fuzzy"` so the
+    # agent presents them as "did you mean…?" instead of confirming outright.
+    match_type = "exact" if (q and meds) else None
+    if q and not meds and meds_total == 0:
+        meds, meds_total = await _fuzzy_resolve_medicines(db, q, limit, offset)
+        if meds_total:
+            match_type = "fuzzy"
+
     if q and not meds:
         return {
-            "query": {"medicine": q, "branch": branch, "include_expired": include_expired},
+            "query": {"medicine": q, "branch": branch, "include_expired": include_expired, "match_type": None},
             "branches_searched": _branches_summary(branches_matched) if branch else None,
             "matches": [],
             "pagination": {"offset": offset, "limit": limit, "returned": 0, "total": meds_total, "has_more": False},
             "note": (
                 "No more medicines at this offset." if meds_total and offset >= meds_total
-                else "No medicine matched the supplied query."
+                else "No medicine matched the supplied query, even with fuzzy matching."
             ),
         }
 
@@ -189,8 +201,8 @@ async def availability(
 
     total = meds_total if q else branch_only_total
     returned = len(matches)
-    return {
-        "query": {"medicine": q, "branch": branch, "include_expired": include_expired},
+    out = {
+        "query": {"medicine": q, "branch": branch, "include_expired": include_expired, "match_type": match_type},
         "branches_searched": _branches_summary(branches_matched) if branch else None,
         "matches": matches,
         "pagination": {
@@ -201,6 +213,13 @@ async def availability(
             "has_more": (offset + returned) < total,
         },
     }
+    if match_type == "fuzzy":
+        out["note"] = (
+            f"No exact catalog match for '{q}' — showing the closest fuzzy "
+            "matches. Confirm the intended medicine with the customer before "
+            "stating availability."
+        )
+    return out
 
 
 @router.get("/branches")
@@ -233,6 +252,11 @@ async def list_branches_for_agent(
             "name": b.get("name"),
             "district": b.get("district"),
             "is_active": b.get("is_active", True),
+            "branch_type": b.get("branch_type"),
+            "opening_hours": b.get("opening_hours"),
+            "services": b.get("services") or [],
+            "phone": b.get("phone"),
+            "address": b.get("address"),
         }
         for b in rows
     ]
@@ -292,6 +316,47 @@ async def _resolve_medicines(
     cursor = db.medicines.find(filt).sort("name", 1).skip(offset).limit(limit)
     rows = [m async for m in cursor]
     return rows, total
+
+
+_FUZZY_THRESHOLD = 0.72
+
+
+def _similarity(a: str, b: str) -> float:
+    return SequenceMatcher(None, a, b).ratio()
+
+
+async def _fuzzy_resolve_medicines(
+    db: AsyncIOMotorDatabase, q: str, limit: int, offset: int = 0,
+) -> tuple[list[dict], int]:
+    """Closest catalog rows by string similarity, for typo'd queries.
+
+    Scores `q` against the full name, the generic name, and each word of both
+    (so "panodol" ≈ the "Panadol" token even inside "Panadol Extra 500mg").
+    The catalog is small enough to scan in-process; revisit if it grows past
+    a few tens of thousands of rows.
+    """
+    qn = q.strip().lower()
+    if len(qn) < 3:
+        return [], 0
+    scored: list[tuple[float, object]] = []
+    async for m in db.medicines.find({}, {"name": 1, "generic_name": 1}):
+        best = 0.0
+        for field in ("name", "generic_name"):
+            val = (m.get(field) or "").lower()
+            if not val:
+                continue
+            best = max(best, _similarity(qn, val))
+            for tok in val.split():
+                best = max(best, _similarity(qn, tok))
+        if best >= _FUZZY_THRESHOLD:
+            scored.append((best, m["_id"]))
+    scored.sort(key=lambda t: t[0], reverse=True)
+    total = len(scored)
+    page_ids = [mid for _, mid in scored[offset:offset + limit]]
+    if not page_ids:
+        return [], total
+    by_id = {m["_id"]: m async for m in db.medicines.find({"_id": {"$in": page_ids}})}
+    return [by_id[i] for i in page_ids if i in by_id], total
 
 
 def _branches_summary(docs: list[dict]) -> list[dict]:

@@ -71,6 +71,9 @@ class BranchIn(BaseModel):
     phone: str = ""
     manager_name: str = ""
     is_active: bool = True
+    branch_type: Literal["mega", "premium", "supermarket"] = "supermarket"
+    opening_hours: str = ""
+    services: list[str] = []
 
 
 class BranchUpdate(BaseModel):
@@ -79,6 +82,9 @@ class BranchUpdate(BaseModel):
     phone: Optional[str] = None
     manager_name: Optional[str] = None
     is_active: Optional[bool] = None
+    branch_type: Optional[Literal["mega", "premium", "supermarket"]] = None
+    opening_hours: Optional[str] = None
+    services: Optional[list[str]] = None
 
 
 # ---------- Categories ----------
@@ -156,6 +162,23 @@ class StockOutRequest(BaseModel):
     batch_no: str
     quantity: int = Field(gt=0)
     note: str = ""
+
+
+# ---------- Feedback / customer tickets ----------
+
+class FeedbackIn(BaseModel):
+    category: Literal["complaint", "feedback", "suggestion", "quality_issue", "other"]
+    message: str = Field(min_length=3)
+    customer_name: str = ""
+    customer_phone: str = ""
+    branch: str = ""           # free-text branch name as the customer said it
+    conversation_id: str = ""  # Chatwoot conversation reference, if chat-originated
+    source: Literal["chat", "web", "phone", "in_store"] = "chat"
+
+
+class FeedbackUpdate(BaseModel):
+    status: Optional[Literal["open", "in_progress", "resolved"]] = None
+    resolution_note: Optional[str] = None
 
 
 # ---------- Transfers ----------

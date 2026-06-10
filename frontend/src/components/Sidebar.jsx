@@ -12,6 +12,7 @@ import {
   Repeat,
   AlarmClock,
   AlertTriangle,
+  MessageSquareWarning,
   X,
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -101,6 +102,7 @@ export default function Sidebar({ open, onClose }) {
               </div>
               <Item to="/branches" icon={Building2} label="Branches" />
               <Item to="/users" icon={Users} label="Users" />
+              <Item to="/feedback" icon={MessageSquareWarning} label="Feedback" />
             </div>
           )}
         </nav>

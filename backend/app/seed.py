@@ -67,6 +67,30 @@ CFC_BRANCHES = [
 ]
 
 
+def _branch_meta(name: str) -> tuple[str, str, list[str]]:
+    """(branch_type, opening_hours, services) — demo placeholders by outlet
+    type until CFC supplies per-branch data (Phase 1 client dependency)."""
+    if "Mega Pharmacy" in name:
+        return (
+            "mega",
+            "Open 24 hours, 7 days",
+            ["Prescription dispensing", "OTC medicines", "Pharmacist consultation",
+             "Blood pressure check", "Home delivery dispatch"],
+        )
+    if "Premium" in name:
+        return (
+            "premium",
+            "8:00 AM – 10:00 PM daily",
+            ["Prescription dispensing", "OTC medicines", "Pharmacist consultation",
+             "Blood pressure check"],
+        )
+    return (
+        "supermarket",
+        "9:00 AM – 10:00 PM daily (follows Keells store hours)",
+        ["Prescription dispensing", "OTC medicines"],
+    )
+
+
 async def seed_if_empty(db: AsyncIOMotorDatabase) -> None:
     if await db.users.count_documents({}) > 0:
         return
@@ -76,18 +100,21 @@ async def seed_if_empty(db: AsyncIOMotorDatabase) -> None:
     now = datetime.now(timezone.utc)
 
     # Branches
-    branch_docs = [
-        {
+    branch_docs = []
+    for b in CFC_BRANCHES:
+        btype, hours, services = _branch_meta(b["name"])
+        branch_docs.append({
             "name": b["name"],
             "district": b["district"],
             "address": f"{b['name']}, {b['district']}",
             "phone": "",
             "manager_name": "",
             "is_active": True,
+            "branch_type": btype,
+            "opening_hours": hours,
+            "services": services,
             "created_at": now,
-        }
-        for b in CFC_BRANCHES
-    ]
+        })
     br_res = await db.branches.insert_many(branch_docs)
     branch_ids = list(br_res.inserted_ids)
     by_name = {doc["name"]: bid for doc, bid in zip(branch_docs, branch_ids)}
@@ -96,6 +123,11 @@ async def seed_if_empty(db: AsyncIOMotorDatabase) -> None:
     users = [
         {"email": settings.admin_email, "password_hash": hash_password(settings.admin_password),
          "full_name": "System Administrator", "role": "admin", "branch_id": None,
+         "is_active": True, "created_at": now},
+        # Service account used by the chat AI agent — separate identity from
+        # the human admin so its secret can rotate independently.
+        {"email": settings.agent_email, "password_hash": hash_password(settings.agent_password),
+         "full_name": "Chat AI Agent (service account)", "role": "admin", "branch_id": None,
          "is_active": True, "created_at": now},
         {"email": "maharagama@cfcpharmacy.local",
          "password_hash": hash_password(settings.pharmacist_password),

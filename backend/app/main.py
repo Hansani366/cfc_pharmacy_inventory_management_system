@@ -10,6 +10,7 @@ from .routers import (
     branches,
     categories,
     dashboard,
+    feedback,
     medicines,
     stock,
     suppliers,
@@ -54,3 +55,4 @@ app.include_router(stock.router, prefix="/api/stock", tags=["stock"])
 app.include_router(transfers.router, prefix="/api/transfers", tags=["transfers"])
 app.include_router(dashboard.router, prefix="/api/dashboard", tags=["dashboard"])
 app.include_router(agent.router, prefix="/api/agent", tags=["agent"])
+app.include_router(feedback.router, prefix="/api/feedback", tags=["feedback"])

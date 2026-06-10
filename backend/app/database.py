@@ -45,3 +45,5 @@ async def _ensure_indexes(db: AsyncIOMotorDatabase) -> None:
     await db.stocks.create_index([("expiry_date", ASCENDING)])
     await db.transactions.create_index([("created_at", ASCENDING)])
     await db.transactions.create_index([("branch_id", ASCENDING)])
+    await db.feedback.create_index([("reference", ASCENDING)], unique=True)
+    await db.feedback.create_index([("status", ASCENDING), ("created_at", ASCENDING)])
