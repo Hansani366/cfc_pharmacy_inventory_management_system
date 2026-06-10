@@ -2,6 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+> **Naming:** as of Phase 2 this is the **CFC Pharmacy Operations Platform** (the repo/deploy names still say "Inventory_Management_System"/IMS). Inventory remains one module; customers, prescriptions, orders/reservations and feedback sit alongside it behind the same auth, audit and Agent-API patterns.
+
 ## Common commands
 
 The project is designed to run as a Docker Compose stack — there is no local Python venv or root-level package manifest.
@@ -59,6 +61,14 @@ Read-only endpoints designed for an external chat AI agent — see [AGENT_API.md
 - Branch resolver splits on whitespace and requires *every* token to appear in `name` or `district` (order-agnostic), or accepts a raw ObjectId. Don't regress this to a single-substring match.
 - `/api/agent/branches` also returns `branch_type` / `opening_hours` / `services` (seeded placeholders by outlet type in [backend/app/seed.py](backend/app/seed.py)).
 - Responses include a `pagination` block and aggregate per-branch quantity + `nearest_expiry` + `below_reorder` so the agent can answer "where is it / when does it run out / when does it expire" in one call.
+
+### Phase 2 modules — customers, prescriptions, orders
+
+- **Customers** ([backend/app/routers/customers.py](backend/app/routers/customers.py)) — profiles keyed by phone (the WhatsApp identity). `upsert_customer` is the single write path, called from prescription/order creation; consent flags (`prescription_storage`/`reminders`/`marketing`) default False, are OR-ed in on explicit grants, and are only revoked via the admin consent endpoint.
+- **Prescriptions** ([backend/app/routers/prescriptions.py](backend/app/routers/prescriptions.py)) — status machine `received → in_review → quoted → approved | rejected | cancelled`, every transition `$push`ed to `history` with the acting user. Images live in `prescription_images`, **Fernet-encrypted** ([backend/app/crypto.py](backend/app/crypto.py), key = `PRESCRIPTION_ENC_KEY`) and auto-purged by a TTL index on `purge_at` (default 180 days) — the record is retained. `POST /{reference}/confirm` is how the chat agent relays the customer's accept/decline; accept creates an `rx` order via `create_order_record` carrying `approved_by` = the quoting pharmacist (the compliance gate: no Rx order without a named pharmacist).
+- **Orders** ([backend/app/routers/orders.py](backend/app/routers/orders.py)) — one collection for `otc` / `rx` / `reservation` with a per-type transition map (`_TRANSITIONS`). The agent creation endpoint (`POST /api/orders/agent`) enforces: quantity caps from settings (5 lines × 10 units), exact-single-match branch and medicine resolution (ambiguity returns a 400 whose `detail` lists candidates — the chat agent relays it), the **OTC gate** (`is_otc` flag on medicines; Rx items rejected with a pointer to the prescription flow), and a non-expired availability pre-check. Marking `completed`/`collected` deducts stock **FEFO** (earliest expiry first) using the same atomic quantity-guard + `transactions` audit pattern as /api/stock.
+- **Agent status lookup** — `GET /api/agent/orders?phone=&reference=` returns a chat-lean merge of the customer's orders, reservations and prescriptions; phone is mandatory and must match (no cross-customer reads). Quoted prescriptions embed the full quote so the agent can present it.
+- 400/409 `detail` strings on these endpoints are **written for the chat agent to relay** — keep them human-readable and actionable when editing.
 
 ### Feedback tickets (`/api/feedback`)
 Customer feedback/complaints captured by the chat agent ([backend/app/routers/feedback.py](backend/app/routers/feedback.py)). POST is open to any authenticated user and returns a sequential human-friendly `reference` (`FB-00042`, allocated via an atomic `$inc` on the `counters` collection); GET/PATCH are admin-only and back the SPA's **Admin → Feedback** triage page. `status` ∈ open/in_progress/resolved.

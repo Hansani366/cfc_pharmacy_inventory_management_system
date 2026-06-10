@@ -47,3 +47,17 @@ async def _ensure_indexes(db: AsyncIOMotorDatabase) -> None:
     await db.transactions.create_index([("branch_id", ASCENDING)])
     await db.feedback.create_index([("reference", ASCENDING)], unique=True)
     await db.feedback.create_index([("status", ASCENDING), ("created_at", ASCENDING)])
+    # Phase 2: customers, prescriptions, orders
+    await db.customers.create_index([("phone", ASCENDING)], unique=True)
+    await db.prescriptions.create_index([("reference", ASCENDING)], unique=True)
+    await db.prescriptions.create_index([("status", ASCENDING), ("created_at", ASCENDING)])
+    await db.prescriptions.create_index([("customer_phone", ASCENDING)])
+    await db.prescriptions.create_index([("branch_id", ASCENDING)])
+    await db.prescription_images.create_index([("prescription_id", ASCENDING)])
+    # Retention: encrypted images are purged automatically at purge_at; the
+    # prescription record itself is retained (audit trail).
+    await db.prescription_images.create_index([("purge_at", ASCENDING)], expireAfterSeconds=0)
+    await db.orders.create_index([("reference", ASCENDING)], unique=True)
+    await db.orders.create_index([("status", ASCENDING), ("created_at", ASCENDING)])
+    await db.orders.create_index([("customer_phone", ASCENDING)])
+    await db.orders.create_index([("branch_id", ASCENDING)])

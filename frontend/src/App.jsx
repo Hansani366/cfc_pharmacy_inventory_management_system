@@ -17,6 +17,9 @@ import Transfers from './pages/Transfers.jsx';
 import Expiring from './pages/Expiring.jsx';
 import LowStock from './pages/LowStock.jsx';
 import Feedback from './pages/Feedback.jsx';
+import Prescriptions from './pages/Prescriptions.jsx';
+import Orders from './pages/Orders.jsx';
+import Customers from './pages/Customers.jsx';
 
 export default function App() {
   return (
@@ -56,6 +59,16 @@ export default function App() {
         <Route path="transfers" element={<Transfers />} />
         <Route path="expiring" element={<Expiring />} />
         <Route path="low-stock" element={<LowStock />} />
+        <Route path="prescriptions" element={<Prescriptions />} />
+        <Route path="orders" element={<Orders />} />
+        <Route
+          path="customers"
+          element={
+            <ProtectedRoute adminOnly>
+              <Customers />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="feedback"
           element={

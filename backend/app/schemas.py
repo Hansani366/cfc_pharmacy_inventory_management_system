@@ -129,6 +129,10 @@ class MedicineIn(BaseModel):
     price: float = 0.0
     reorder_level: int = 10
     description: str = ""
+    # False = prescription-only. Gates which items a chat customer can order
+    # directly; Rx items only flow through the pharmacist-reviewed
+    # prescription workflow.
+    is_otc: bool = False
 
 
 class MedicineUpdate(BaseModel):
@@ -141,6 +145,7 @@ class MedicineUpdate(BaseModel):
     price: Optional[float] = None
     reorder_level: Optional[int] = None
     description: Optional[str] = None
+    is_otc: Optional[bool] = None
 
 
 # ---------- Stock ----------
@@ -189,4 +194,71 @@ class TransferRequest(BaseModel):
     from_branch_id: str
     to_branch_id: str
     quantity: int = Field(gt=0)
+    note: str = ""
+
+
+# ---------- Customers (Phase 2) ----------
+
+class CustomerConsentUpdate(BaseModel):
+    prescription_storage: Optional[bool] = None
+    reminders: Optional[bool] = None
+    marketing: Optional[bool] = None
+
+
+# ---------- Prescriptions (Phase 2) ----------
+
+class PrescriptionAgentIn(BaseModel):
+    """Chat-agent prescription intake. The image arrives base64-encoded and is
+    encrypted at rest; `consent` MUST be true (the agent captures it in chat)."""
+    customer_phone: str = Field(min_length=7)
+    customer_name: str = ""
+    branch: str = Field(min_length=2, description="Branch name fragment or id")
+    image_base64: str = Field(min_length=100)
+    image_mime: str = "image/jpeg"
+    conversation_id: str = ""
+    notes: str = ""
+    consent: bool = False
+
+
+class QuoteItemIn(BaseModel):
+    name: str
+    quantity: int = Field(gt=0)
+    unit_price: float = Field(ge=0)
+    medicine_id: Optional[str] = None
+
+
+class PrescriptionActionIn(BaseModel):
+    """Pharmacist console actions on a prescription."""
+    action: Literal["start_review", "quote", "reject"]
+    items: list[QuoteItemIn] = []   # required for action == "quote"
+    note: str = ""
+    reason: str = ""                # required for action == "reject"
+
+
+class PrescriptionConfirmIn(BaseModel):
+    """Customer's response to a quote, relayed by the chat agent."""
+    accept: bool
+    customer_phone: str = Field(min_length=7)
+
+
+# ---------- Orders & reservations (Phase 2) ----------
+
+class OrderItemIn(BaseModel):
+    medicine: str = Field(min_length=2, description="Medicine name/SKU as the customer said it")
+    quantity: int = Field(gt=0)
+
+
+class AgentOrderIn(BaseModel):
+    """Chat-agent order intake (OTC order or reserve-and-collect)."""
+    order_type: Literal["otc", "reservation"]
+    customer_phone: str = Field(min_length=7)
+    customer_name: str = ""
+    branch: str = Field(min_length=2)
+    items: list[OrderItemIn] = Field(min_length=1)
+    conversation_id: str = ""
+    notes: str = ""
+
+
+class OrderStatusUpdate(BaseModel):
+    status: Literal["confirmed", "ready", "completed", "collected", "expired", "cancelled"]
     note: str = ""

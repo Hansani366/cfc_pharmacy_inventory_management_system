@@ -1,6 +1,6 @@
-# CFC Pharmacy Inventory Management System
+# CFC Pharmacy Operations Platform
 
-A multi-branch CFC Pharmacy inventory system built with **React + Vite + Tailwind CSS** on the front end, **FastAPI + Python** on the back end, **MongoDB** for storage, and **nginx** as the front door. Everything runs through **Docker Compose**.
+A multi-branch CFC Pharmacy operations platform — inventory, customers, prescription review, chat-placed orders & reservations, and feedback triage — built with **React + Vite + Tailwind CSS** on the front end, **FastAPI + Python** on the back end, **MongoDB** for storage, and **nginx** as the front door. Everything runs through **Docker Compose**. (The repo and deploy names still use the original "Inventory Management System" title.)
 
 ## Features
 

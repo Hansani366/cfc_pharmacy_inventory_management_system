@@ -180,6 +180,45 @@ Response includes a human-friendly `reference` (sequential, e.g. `"FB-00042"`) p
 
 ---
 
+## Phase 2 — prescriptions, orders & reservations
+
+All references are sequential and prefix-typed: `RX-` prescriptions, `OD-` orders, `RS-` reservations. Validation errors (400/409) carry a human-readable `detail` written for the agent to relay to the customer (ambiguous names list candidates, the OTC gate points to the prescription flow, etc.).
+
+### `POST /api/prescriptions` (agent)
+
+Prescription photo intake. Body: `customer_phone`, `customer_name`, `branch` (name fragment — must resolve to exactly one), `image_base64` (≤ 8 MB decoded), `image_mime`, `conversation_id`, `notes`, and `consent` which **must be true** (the agent captures storage consent in chat first). The image is encrypted at rest and auto-purged after `PRESCRIPTION_RETENTION_DAYS` (default 180); the record survives. Status flow: `received → in_review → quoted → approved | rejected | cancelled` — pharmacists drive it from the SPA's **Prescriptions** console, where every quote/approval is recorded under their login.
+
+### `POST /api/prescriptions/{reference}/confirm` (agent)
+
+Relays the customer's decision on a quote: `{"accept": true|false, "customer_phone": "..."}` (phone must match the prescription). Accept → creates the `rx` order (response includes it) carrying `approved_by` = the quoting pharmacist; decline → prescription `cancelled`.
+
+### `POST /api/orders/agent` (agent)
+
+Creates an `otc` order or a `reservation`:
+
+```json
+{
+  "order_type": "otc",
+  "customer_phone": "+9477...",
+  "customer_name": "Nimal",
+  "branch": "kandy premium",
+  "items": [{"medicine": "Paracetamol 500mg", "quantity": 2}],
+  "conversation_id": "1234"
+}
+```
+
+Enforced server-side: ≤ 5 lines, ≤ 10 units each; branch and each medicine must resolve to exactly one match; `otc` orders reject non-`is_otc` items; availability is pre-checked per line. Reservations start `held` with `hold_expires_at` = +24 h and flag `requires_prescription_at_pickup` when they contain Rx items. Status machine (`pending → confirmed → ready → completed`, reservations `held → collected | expired`, both cancellable) is driven from the SPA's **Orders** page; completing deducts stock FEFO with audit rows.
+
+### `GET /api/agent/orders?phone=&reference=`
+
+Chat-lean status lookup. `phone` is required and must match the records (a customer can never read another's). Without `reference`: the customer's 10 most recent orders/reservations + 5 prescriptions. With an `OD-`/`RS-`/`RX-` reference: just that record. Quoted prescriptions embed the full pharmacist quote (items, prices, total, note, `quoted_by_name`) so the agent can present it for confirmation.
+
+### Catalogue flag
+
+Medicines now carry `is_otc` (also returned inside `/api/agent/availability` matches). `false` = prescription-only: not orderable via `otc` orders, reservable only with the pickup-prescription flag.
+
+---
+
 ## Supporting endpoints already in the API
 
 These were not built for the agent specifically but are useful and live behind the same JWT.

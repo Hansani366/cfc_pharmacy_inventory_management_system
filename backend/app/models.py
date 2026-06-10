@@ -43,3 +43,17 @@ def doc_out(doc: dict[str, Any] | None) -> dict[str, Any] | None:
 
 def docs_out(docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [d for d in (doc_out(x) for x in docs) if d is not None]
+
+
+async def next_reference(db, counter_name: str, prefix: str) -> str:
+    """Sequential human-friendly reference (e.g. RX-00042) via an atomic
+    `$inc` on the shared `counters` collection."""
+    from pymongo import ReturnDocument
+
+    counter = await db.counters.find_one_and_update(
+        {"_id": counter_name},
+        {"$inc": {"seq": 1}},
+        upsert=True,
+        return_document=ReturnDocument.AFTER,
+    )
+    return f"{prefix}-{int(counter['seq']):05d}"

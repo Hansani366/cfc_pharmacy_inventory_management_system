@@ -168,35 +168,38 @@ async def seed_if_empty(db: AsyncIOMotorDatabase) -> None:
     sup_res = await db.suppliers.insert_many(suppliers)
     sup_ids = list(sup_res.inserted_ids)
 
-    # Medicines
+    # Medicines — final bool is `is_otc`: orderable in chat without a
+    # prescription. Rx-only items flow through the pharmacist-reviewed
+    # prescription workflow instead.
     meds_def = [
-        ("Paracetamol 500mg", "Paracetamol", "PCM500", "Tablets", "Acme Pharma", "tablet", 5.0, 100),
-        ("Amoxicillin 250mg", "Amoxicillin", "AMX250", "Tablets", "Acme Pharma", "capsule", 12.0, 50),
-        ("Ibuprofen 400mg", "Ibuprofen", "IBU400", "Tablets", "BioCare", "tablet", 8.0, 80),
-        ("Cetirizine 10mg", "Cetirizine", "CET010", "Tablets", "BioCare", "tablet", 4.0, 60),
-        ("Metformin 500mg", "Metformin", "MET500", "Tablets", "Acme Pharma", "tablet", 6.0, 100),
-        ("Atorvastatin 10mg", "Atorvastatin", "ATV010", "Tablets", "HealPlus", "tablet", 15.0, 40),
-        ("Cough Syrup 100ml", "Dextromethorphan", "CGH100", "Syrups", "BioCare", "bottle", 220.0, 20),
-        ("Paracetamol Syrup 60ml", "Paracetamol", "PCMSYR", "Syrups", "Acme Pharma", "bottle", 180.0, 25),
-        ("ORS Sachet", "Oral Rehydration Salts", "ORS001", "Syrups", "HealPlus", "sachet", 45.0, 50),
-        ("Vitamin B Complex Syrup", "Vit B Complex", "VBC100", "Syrups", "BioCare", "bottle", 320.0, 15),
-        ("Insulin Regular 10ml", "Insulin", "INS010", "Injections", "MediCorp", "vial", 1400.0, 10),
-        ("Diclofenac 75mg Injection", "Diclofenac", "DIC075", "Injections", "HealPlus", "ampoule", 55.0, 25),
-        ("Hydrocortisone 1% Cream", "Hydrocortisone", "HC1CRM", "Topicals", "BioCare", "tube", 240.0, 15),
-        ("Ciprofloxacin Eye Drops", "Ciprofloxacin", "CIPDRP", "Topicals", "MediCorp", "bottle", 180.0, 20),
-        ("Antiseptic Solution 100ml", "Povidone-Iodine", "AST100", "Topicals", "Acme Pharma", "bottle", 320.0, 18),
-        ("Calamine Lotion 100ml", "Calamine", "CAL100", "Topicals", "BioCare", "bottle", 210.0, 20),
-        ("Surgical Mask (50)", "—", "MSK050", "Devices", "MediCorp", "box", 850.0, 8),
-        ("Digital Thermometer", "—", "THM001", "Devices", "MediCorp", "unit", 1200.0, 5),
-        ("Blood Pressure Monitor", "—", "BPM001", "Devices", "HealPlus", "unit", 6800.0, 3),
-        ("Glucometer Strips (25)", "—", "GLS025", "Devices", "HealPlus", "box", 1450.0, 6),
+        ("Paracetamol 500mg", "Paracetamol", "PCM500", "Tablets", "Acme Pharma", "tablet", 5.0, 100, True),
+        ("Amoxicillin 250mg", "Amoxicillin", "AMX250", "Tablets", "Acme Pharma", "capsule", 12.0, 50, False),
+        ("Ibuprofen 400mg", "Ibuprofen", "IBU400", "Tablets", "BioCare", "tablet", 8.0, 80, True),
+        ("Cetirizine 10mg", "Cetirizine", "CET010", "Tablets", "BioCare", "tablet", 4.0, 60, True),
+        ("Metformin 500mg", "Metformin", "MET500", "Tablets", "Acme Pharma", "tablet", 6.0, 100, False),
+        ("Atorvastatin 10mg", "Atorvastatin", "ATV010", "Tablets", "HealPlus", "tablet", 15.0, 40, False),
+        ("Cough Syrup 100ml", "Dextromethorphan", "CGH100", "Syrups", "BioCare", "bottle", 220.0, 20, True),
+        ("Paracetamol Syrup 60ml", "Paracetamol", "PCMSYR", "Syrups", "Acme Pharma", "bottle", 180.0, 25, True),
+        ("ORS Sachet", "Oral Rehydration Salts", "ORS001", "Syrups", "HealPlus", "sachet", 45.0, 50, True),
+        ("Vitamin B Complex Syrup", "Vit B Complex", "VBC100", "Syrups", "BioCare", "bottle", 320.0, 15, True),
+        ("Insulin Regular 10ml", "Insulin", "INS010", "Injections", "MediCorp", "vial", 1400.0, 10, False),
+        ("Diclofenac 75mg Injection", "Diclofenac", "DIC075", "Injections", "HealPlus", "ampoule", 55.0, 25, False),
+        ("Hydrocortisone 1% Cream", "Hydrocortisone", "HC1CRM", "Topicals", "BioCare", "tube", 240.0, 15, True),
+        ("Ciprofloxacin Eye Drops", "Ciprofloxacin", "CIPDRP", "Topicals", "MediCorp", "bottle", 180.0, 20, False),
+        ("Antiseptic Solution 100ml", "Povidone-Iodine", "AST100", "Topicals", "Acme Pharma", "bottle", 320.0, 18, True),
+        ("Calamine Lotion 100ml", "Calamine", "CAL100", "Topicals", "BioCare", "bottle", 210.0, 20, True),
+        ("Surgical Mask (50)", "—", "MSK050", "Devices", "MediCorp", "box", 850.0, 8, True),
+        ("Digital Thermometer", "—", "THM001", "Devices", "MediCorp", "unit", 1200.0, 5, True),
+        ("Blood Pressure Monitor", "—", "BPM001", "Devices", "HealPlus", "unit", 6800.0, 3, True),
+        ("Glucometer Strips (25)", "—", "GLS025", "Devices", "HealPlus", "box", 1450.0, 6, True),
     ]
     meds_docs = []
-    for name, generic, sku, cat_name, mfg, unit, price, reorder in meds_def:
+    for name, generic, sku, cat_name, mfg, unit, price, reorder, is_otc in meds_def:
         meds_docs.append({
             "name": name, "generic_name": generic, "sku": sku,
             "category_id": cat_ids[cat_name], "manufacturer": mfg,
             "unit": unit, "price": price, "reorder_level": reorder,
+            "is_otc": is_otc,
             "description": "", "created_at": now,
         })
     med_res = await db.medicines.insert_many(meds_docs)
