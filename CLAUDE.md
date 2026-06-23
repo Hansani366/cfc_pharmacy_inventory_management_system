@@ -26,7 +26,10 @@ cd frontend && npm run build         # produces dist/ that nginx serves in the p
 
 The frontend container publishes on **host port 8083** (not 80) — the host's system nginx reverse-proxies `cfc-ims.cyberone.lk` → `127.0.0.1:8083`. So locally the app is at `http://localhost:8083`, and curl/health checks should target that port.
 
-There is no test suite, linter, or formatter configured in this repo — don't invent commands for those. Smoke-test by hitting `GET /api/health` and logging in via the seeded credentials in [readme.md](readme.md).
+There is no test suite, linter, or formatter configured in this repo — don't invent commands for those. (The `test` stage in [.gitlab-ci.yml](.gitlab-ci.yml) is a stub — it `echo`s a fake 90% coverage; there is nothing to actually run.) Smoke-test by hitting `GET /api/health` and logging in via the seeded credentials in [readme.md](readme.md).
+
+### Deployment (GitLab CI)
+[.gitlab-ci.yml](.gitlab-ci.yml) runs `test → build → deploy`. **build** builds and pushes two images (`cfc_ims-backend` from `./backend`, `cfc_ims-frontend` from `./frontend`) to the Harbor registry, tagged with the short commit SHA. **deploy** SSHes to the remote host and pulls/restarts the stack in `/opt/cfc-ims` (kept separate from the co-located `/opt/chat-ai-agents`). Registry/SSH creds come from masked CI variables, not the repo.
 
 ## Architecture
 
@@ -53,6 +56,7 @@ Every router that accepts a `branch_id` query/body must route it through `scope_
 - Every mutation also writes to `transactions` (the audit log). Transfers write **two** rows — `transfer_out` at the source and `transfer_in` at the destination — linked by `related_branch_id`.
 - The "low stock" endpoint is an aggregation that compares per-batch sums against `medicines.reorder_level` ([backend/app/routers/stock.py:152](backend/app/routers/stock.py#L152)); "expiring" filters on `expiry_date <= today+days`.
 - Routers eagerly join medicine/branch/supplier names via an `_enrich` step so the SPA doesn't N+1.
+- `GET /api/dashboard` ([backend/app/routers/dashboard.py](backend/app/routers/dashboard.py)) returns branch-scoped summary counts/aggregates for the SPA home — it routes `branch_id` through `scope_branch` like every other branch-aware endpoint.
 
 ### Agent API (`/api/agent`)
 Read-only endpoints designed for an external chat AI agent — see [AGENT_API.md](AGENT_API.md) for the full contract. Key points to preserve when editing [backend/app/routers/agent.py](backend/app/routers/agent.py):
