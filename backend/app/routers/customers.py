@@ -1,6 +1,6 @@
 """Customer profiles & consents (Phase 2).
 
-Customers are keyed by phone number (the WhatsApp identity the chat agent
+Customers are keyed by phone number (the WhatsApp number or the caller ID that the chat or voice agent
 sees). Profiles are created/updated implicitly whenever the agent submits a
 prescription or an order — `upsert_customer` below is the single write path —
 and admins can browse them and adjust consents in the SPA.

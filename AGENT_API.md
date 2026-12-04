@@ -1,6 +1,18 @@
-# Chat Agent API
+# Agent API (chat and voice AI agents)
 
-Read-only endpoints designed for an external chat AI agent. Given a natural-language question like *"Do you have Panadol at the Kandy branch?"*, the agent extracts a medicine fragment and an optional branch fragment, makes one call, and renders the answer.
+These endpoints serve two existing AI agents: the CFC Pharmacy chat AI agent (WhatsApp through Chatwoot) and the CFC Pharmacy voice AI agent (phone calls in English and Sinhala through a SIP trunk and LiveKit). Both call the same APIs as function tools (SRS FR-049 to FR-074).
+
+## Voice AI agent notes
+
+- The voice agent logs in with its own service account (SRS FR-071). An admin creates it on the Users page with the `admin` role, separate from the chat agent account. Disable one account to stop one agent without the other.
+- It uses `check_availability`, `find_branch`, `place_order`, `check_order_status` and `log_feedback`. A caller cannot send a photo, so prescriptions stay on WhatsApp.
+- It sends the caller ID of the call as `phone` (SRS FR-073), never a number the caller says.
+- Store the LiveKit call id in `conversation_id` (SRS FR-070).
+- Error `detail` strings and notes stay at most two short sentences so the agent can read them out (SRS FR-074).
+
+## Read-only endpoints
+
+Read-only endpoints designed for an external chat or voice AI agent. Given a natural-language question like *"Do you have Panadol at the Kandy branch?"*, the agent extracts a medicine fragment and an optional branch fragment, makes one call, and renders the answer.
 
 All endpoints are mounted under `/api/agent`. They reuse the existing bearer-JWT auth and require the `admin` role so the agent can see every branch.
 
