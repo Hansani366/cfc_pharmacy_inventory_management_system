@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
@@ -97,7 +97,7 @@ async def seed_if_empty(db: AsyncIOMotorDatabase) -> None:
 
     log.info("Seeding initial CFC Pharmacy data (first run)...")
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     # Branches
     branch_docs = []

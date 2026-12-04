@@ -1,0 +1,45 @@
+# Dependabot for GitLab (dependabot-gitlab). The same format as .github/dependabot.yml.
+# There is no schedule here: a weekly GitLab pipeline schedule runs the jobs in
+# .gitlab/dependabot-ci.yml. Each directory has its own entry because the tool runs
+# one directory at a time. Keep this file in step with .github/dependabot.yml.
+version: 2
+updates:
+  # Python packages of the API (/backend)
+  - package-ecosystem: pip
+    directory: /backend
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  # Frontend packages (/frontend)
+  - package-ecosystem: npm
+    directory: /frontend
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  # Base images in the Dockerfiles (/backend)
+  - package-ecosystem: docker
+    directory: /backend
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  # Base images in the Dockerfiles (/frontend)
+  - package-ecosystem: docker
+    directory: /frontend
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  # Images in docker-compose.yml (/)
+  - package-ecosystem: docker-compose
+    directory: /
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]

@@ -1,0 +1,63 @@
+# Dependabot for GitLab. GitLab has no built-in Dependabot. These jobs run the open-source
+# dependabot-gitlab tool in standalone mode. It reads .gitlab/dependabot.yml and opens one
+# merge request for each update. GitHub uses its own Dependabot with .github/dependabot.yml.
+# Docs: https://dependabot-gitlab.gitlab.io/dependabot/guide/standalone-mode.html
+#
+# Set up once in the GitLab project:
+# 1. Settings > Access tokens: create a project access token with the Developer role
+#    and the api and read_repository scopes.
+# 2. Settings > CI/CD > Variables: add it as DEPENDABOT_GITLAB_TOKEN (masked and protected).
+#    Optional: add a GitHub token with no scopes as DEPENDABOT_GITHUB_TOKEN.
+#    It stops GitHub rate limits when the tool reads release notes.
+# 3. Build > Pipeline schedules: add a weekly schedule on main with the variable DEPENDABOT=true.
+#    Example: "0 6 * * 1" (Monday 06:00) with the Asia/Colombo time zone.
+# To pause every update add the CI/CD variable DEPENDENCY_UPDATES_DISABLED=true.
+#
+# dependabot-gitlab is still in alpha. Keep the version pinned and update it on purpose.
+
+.dependabot:
+  stage: .pre
+  image:
+    name: docker.io/andrcuns/dependabot-gitlab-${PACKAGE_MANAGER}:${DEPENDABOT_GITLAB_VERSION}
+    entrypoint: [""]
+  variables:
+    DEPENDABOT_GITLAB_VERSION: "7.13.0-alpha.1"
+    GIT_STRATEGY: none
+    SETTINGS__GITLAB_URL: $CI_SERVER_URL
+    SETTINGS__GITLAB_ACCESS_TOKEN: $DEPENDABOT_GITLAB_TOKEN
+    SETTINGS__GITHUB_ACCESS_TOKEN: $DEPENDABOT_GITHUB_TOKEN
+    SETTINGS__STANDALONE_CACHE_PATH: $CI_PROJECT_DIR/.dependabot/cache
+  script:
+    - cd /home/dependabot/app
+    - |
+      for dir in $DIRECTORIES; do
+        ./scripts/run.sh --project-name "$CI_PROJECT_PATH" --package-ecosystem "$PACKAGE_MANAGER" --directory "$dir" || exit 1
+      done
+  rules:
+    - if: $DEPENDENCY_UPDATES_DISABLED
+      when: never
+    - if: '$CI_PIPELINE_SOURCE =~ /schedule|api|web/ && $DEPENDABOT == "true"'
+
+dependabot-pip:
+  extends: .dependabot
+  variables:
+    PACKAGE_MANAGER: pip
+    DIRECTORIES: "/backend"
+
+dependabot-npm:
+  extends: .dependabot
+  variables:
+    PACKAGE_MANAGER: npm
+    DIRECTORIES: "/frontend"
+
+dependabot-docker:
+  extends: .dependabot
+  variables:
+    PACKAGE_MANAGER: docker
+    DIRECTORIES: "/backend /frontend"
+
+dependabot-docker-compose:
+  extends: .dependabot
+  variables:
+    PACKAGE_MANAGER: docker-compose
+    DIRECTORIES: "/"

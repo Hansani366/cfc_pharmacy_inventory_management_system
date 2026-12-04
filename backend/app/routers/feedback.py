@@ -9,7 +9,7 @@ Creation is open to any authenticated account (the agent service account
 uses it); listing and status changes are admin-only.
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
@@ -45,7 +45,7 @@ async def create_feedback(
         "status": "open",
         "resolution_note": "",
         "created_by": user["_id"],
-        "created_at": datetime.now(timezone.utc),
+        "created_at": datetime.now(UTC),
         "updated_at": None,
     }
     await db.feedback.insert_one(doc)
@@ -83,7 +83,7 @@ async def update_feedback(
     update = {k: v for k, v in body.model_dump().items() if v is not None}
     if not update:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "No fields to update")
-    update["updated_at"] = datetime.now(timezone.utc)
+    update["updated_at"] = datetime.now(UTC)
     res = await db.feedback.update_one({"_id": oid}, {"$set": update})
     if not res.matched_count:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Feedback not found")

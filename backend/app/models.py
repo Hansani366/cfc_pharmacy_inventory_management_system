@@ -30,9 +30,7 @@ def doc_out(doc: dict[str, Any] | None) -> dict[str, Any] | None:
             out["id"] = str(v)
         elif isinstance(v, ObjectId):
             out[k] = str(v)
-        elif isinstance(v, datetime):
-            out[k] = v.isoformat()
-        elif isinstance(v, date):
+        elif isinstance(v, (datetime, date)):
             out[k] = v.isoformat()
         else:
             out[k] = v

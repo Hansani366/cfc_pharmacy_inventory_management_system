@@ -18,7 +18,7 @@ prescription record itself is retained as the audit trail.
 
 import base64
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from bson.binary import Binary
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -70,7 +70,7 @@ async def create_prescription(
     if len(raw) > MAX_IMAGE_BYTES:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Image too large (max 8 MB)")
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     reference = await next_reference(db, "prescriptions", "RX")
     doc = {
         "reference": reference,
@@ -171,7 +171,7 @@ async def prescription_action(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Prescription not found")
     scope_branch(str(doc["branch_id"]), user)
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     current = doc["status"]
     update: dict = {"updated_at": now}
 
@@ -251,7 +251,7 @@ async def confirm_quote(
             f"Prescription is '{doc['status']}', not awaiting confirmation",
         )
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if not body.accept:
         await db.prescriptions.update_one(
             {"_id": doc["_id"]},

@@ -19,7 +19,7 @@ pattern as /api/stock.
 
 import logging
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
@@ -38,7 +38,7 @@ router = APIRouter()
 
 
 def _today_iso() -> str:
-    return datetime.now(timezone.utc).date().isoformat()
+    return datetime.now(UTC).date().isoformat()
 
 
 # Allowed status transitions per order type.
@@ -72,7 +72,7 @@ async def create_order_record(
 ) -> dict:
     """Shared order factory (used by the agent endpoint and by
     prescriptions.confirm_quote for rx orders). Returns the doc_out'd order."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     prefix = "RS" if order_type == "reservation" else "OD"
     reference = await next_reference(db, "orders", prefix)
     initial_status = "held" if order_type == "reservation" else "pending"
@@ -259,7 +259,7 @@ async def update_order_status(
     if body.status in ("completed", "collected"):
         await _fefo_deduct_all(db, doc, user)
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     await db.orders.update_one(
         {"_id": oid},
         {
@@ -306,7 +306,7 @@ async def _fefo_deduct_all(db: AsyncIOMotorDatabase, order: dict, user: dict) ->
             )
         plan.append((line, takes))
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     for line, takes in plan:
         for batch, take in takes:
             res = await db.stocks.find_one_and_update(

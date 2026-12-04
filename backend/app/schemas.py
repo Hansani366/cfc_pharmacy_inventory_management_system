@@ -1,5 +1,5 @@
-from datetime import date, datetime
-from typing import Annotated, Literal, Optional
+from datetime import date
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, Field
 
@@ -12,7 +12,7 @@ def _normalize_email(v: object) -> str:
     only need a unique identifier, not RFC deliverability.
     """
     if not isinstance(v, str):
-        raise ValueError("email must be a string")
+        raise ValueError("email must be a string")  # noqa: TRY004 Pydantic turns only ValueError into a validation error
     s = v.strip().lower()
     if "@" not in s or "." not in s.split("@", 1)[1] or len(s) < 5:
         raise ValueError("invalid email")
@@ -34,7 +34,7 @@ class UserOut(BaseModel):
     email: str
     full_name: str
     role: Literal["admin", "pharmacist"]
-    branch_id: Optional[str] = None
+    branch_id: str | None = None
     is_active: bool = True
 
 
@@ -51,16 +51,16 @@ class UserCreate(BaseModel):
     password: str = Field(min_length=6)
     full_name: str
     role: Literal["admin", "pharmacist"]
-    branch_id: Optional[str] = None
+    branch_id: str | None = None
     is_active: bool = True
 
 
 class UserUpdate(BaseModel):
-    full_name: Optional[str] = None
-    role: Optional[Literal["admin", "pharmacist"]] = None
-    branch_id: Optional[str] = None
-    is_active: Optional[bool] = None
-    password: Optional[str] = Field(default=None, min_length=6)
+    full_name: str | None = None
+    role: Literal["admin", "pharmacist"] | None = None
+    branch_id: str | None = None
+    is_active: bool | None = None
+    password: str | None = Field(default=None, min_length=6)
 
 
 # ---------- Branches ----------
@@ -77,14 +77,14 @@ class BranchIn(BaseModel):
 
 
 class BranchUpdate(BaseModel):
-    name: Optional[str] = None
-    address: Optional[str] = None
-    phone: Optional[str] = None
-    manager_name: Optional[str] = None
-    is_active: Optional[bool] = None
-    branch_type: Optional[Literal["mega", "premium", "supermarket"]] = None
-    opening_hours: Optional[str] = None
-    services: Optional[list[str]] = None
+    name: str | None = None
+    address: str | None = None
+    phone: str | None = None
+    manager_name: str | None = None
+    is_active: bool | None = None
+    branch_type: Literal["mega", "premium", "supermarket"] | None = None
+    opening_hours: str | None = None
+    services: list[str] | None = None
 
 
 # ---------- Categories ----------
@@ -95,8 +95,8 @@ class CategoryIn(BaseModel):
 
 
 class CategoryUpdate(BaseModel):
-    name: Optional[str] = None
-    description: Optional[str] = None
+    name: str | None = None
+    description: str | None = None
 
 
 # ---------- Suppliers ----------
@@ -110,11 +110,11 @@ class SupplierIn(BaseModel):
 
 
 class SupplierUpdate(BaseModel):
-    name: Optional[str] = None
-    contact_person: Optional[str] = None
-    phone: Optional[str] = None
-    email: Optional[str] = None
-    address: Optional[str] = None
+    name: str | None = None
+    contact_person: str | None = None
+    phone: str | None = None
+    email: str | None = None
+    address: str | None = None
 
 
 # ---------- Medicines ----------
@@ -123,7 +123,7 @@ class MedicineIn(BaseModel):
     name: str
     generic_name: str = ""
     sku: str
-    category_id: Optional[str] = None
+    category_id: str | None = None
     manufacturer: str = ""
     unit: str = "unit"
     price: float = 0.0
@@ -136,16 +136,16 @@ class MedicineIn(BaseModel):
 
 
 class MedicineUpdate(BaseModel):
-    name: Optional[str] = None
-    generic_name: Optional[str] = None
-    sku: Optional[str] = None
-    category_id: Optional[str] = None
-    manufacturer: Optional[str] = None
-    unit: Optional[str] = None
-    price: Optional[float] = None
-    reorder_level: Optional[int] = None
-    description: Optional[str] = None
-    is_otc: Optional[bool] = None
+    name: str | None = None
+    generic_name: str | None = None
+    sku: str | None = None
+    category_id: str | None = None
+    manufacturer: str | None = None
+    unit: str | None = None
+    price: float | None = None
+    reorder_level: int | None = None
+    description: str | None = None
+    is_otc: bool | None = None
 
 
 # ---------- Stock ----------
@@ -157,7 +157,7 @@ class StockInRequest(BaseModel):
     expiry_date: date
     quantity: int = Field(gt=0)
     cost_price: float = 0.0
-    supplier_id: Optional[str] = None
+    supplier_id: str | None = None
     note: str = ""
 
 
@@ -182,8 +182,8 @@ class FeedbackIn(BaseModel):
 
 
 class FeedbackUpdate(BaseModel):
-    status: Optional[Literal["open", "in_progress", "resolved"]] = None
-    resolution_note: Optional[str] = None
+    status: Literal["open", "in_progress", "resolved"] | None = None
+    resolution_note: str | None = None
 
 
 # ---------- Transfers ----------
@@ -200,9 +200,9 @@ class TransferRequest(BaseModel):
 # ---------- Customers (Phase 2) ----------
 
 class CustomerConsentUpdate(BaseModel):
-    prescription_storage: Optional[bool] = None
-    reminders: Optional[bool] = None
-    marketing: Optional[bool] = None
+    prescription_storage: bool | None = None
+    reminders: bool | None = None
+    marketing: bool | None = None
 
 
 # ---------- Prescriptions (Phase 2) ----------
@@ -224,7 +224,7 @@ class QuoteItemIn(BaseModel):
     name: str
     quantity: int = Field(gt=0)
     unit_price: float = Field(ge=0)
-    medicine_id: Optional[str] = None
+    medicine_id: str | None = None
 
 
 class PrescriptionActionIn(BaseModel):

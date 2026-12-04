@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
 from motor.motor_asyncio import AsyncIOMotorDatabase
@@ -50,7 +50,7 @@ async def dashboard(
     low_count = low_doc[0]["n"] if low_doc else 0
 
     # Expiring within 30 days
-    cutoff = (datetime.now(timezone.utc) + timedelta(days=30)).date().isoformat()
+    cutoff = (datetime.now(UTC) + timedelta(days=30)).date().isoformat()
     expiring_match = {**stock_match, "expiry_date": {"$lte": cutoff}}
     expiring_count = await db.stocks.count_documents(expiring_match)
 

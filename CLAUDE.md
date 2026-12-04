@@ -26,10 +26,15 @@ cd frontend && npm run build         # produces dist/ that nginx serves in the p
 
 The frontend container publishes on **host port 8083** (not 80) — the host's system nginx reverse-proxies `cfc-ims.cyberone.lk` → `127.0.0.1:8083`. So locally the app is at `http://localhost:8083`, and curl/health checks should target that port.
 
-There is no test suite, linter, or formatter configured in this repo — don't invent commands for those. (The `test` stage in [.gitlab-ci.yml](.gitlab-ci.yml) is a stub — it `echo`s a fake 90% coverage; there is nothing to actually run.) Smoke-test by hitting `GET /api/health` and logging in via the seeded credentials in [readme.md](readme.md).
+There is no test suite or formatter configured in this repo — don't invent commands for those. The linter is `ruff check` through the pre-commit hooks (see Code checks below). (The `test` stage in [.gitlab-ci.yml](.gitlab-ci.yml) is a stub — it `echo`s a fake 90% coverage; there is nothing to actually run.) Smoke-test by hitting `GET /api/health` and logging in via the seeded credentials in [readme.md](readme.md).
 
 ### Deployment (GitLab CI)
-[.gitlab-ci.yml](.gitlab-ci.yml) runs `test → build → deploy`. **build** builds and pushes two images (`cfc_ims-backend` from `./backend`, `cfc_ims-frontend` from `./frontend`) to the Harbor registry, tagged with the short commit SHA. **deploy** SSHes to the remote host and pulls/restarts the stack in `/opt/cfc-ims` (kept separate from the co-located `/opt/chat-ai-agents`). Registry/SSH creds come from masked CI variables, not the repo.
+[.gitlab-ci.yml](.gitlab-ci.yml) runs `test → build → deploy`. These jobs skip the weekly Dependabot schedule, and build/deploy skip `dependabot*` branches, so an update never deploys before it is merged. **build** builds and pushes two images (`cfc_ims-backend` from `./backend`, `cfc_ims-frontend` from `./frontend`) to the Harbor registry, tagged with the short commit SHA. **deploy** SSHes to the remote host and pulls/restarts the stack in `/opt/cfc-ims` (kept separate from the co-located `/opt/chat-ai-agents`). Registry/SSH creds come from masked CI variables, not the repo.
+
+## Code checks
+
+- Pre-commit hooks run on every commit: file hygiene, gitleaks (secrets) and `ruff check` (`ruff.toml`). Run them all with `uvx pre-commit run --all-files`. Do not skip them with `--no-verify`.
+- Dependabot: `.github/dependabot.yml` for GitHub and `.gitlab/dependabot.yml` with `.gitlab/dependabot-ci.yml` for GitLab (dependabot-gitlab, weekly pipeline schedule with `DEPENDABOT=true`). Keep both config files in step.
 
 ## Architecture
 

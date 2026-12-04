@@ -10,7 +10,7 @@ preferred branch). Consents default to False and are only set True by an
 explicit customer action relayed through the agent.
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
@@ -32,7 +32,7 @@ async def upsert_customer(
     """Create/update the profile for a phone number. Only fills missing name;
     consent flags are OR-ed in (an explicit grant is never silently revoked
     here — revocation goes through the consent endpoint)."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     update: dict = {
         "$setOnInsert": {
             "phone": phone,

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
@@ -44,7 +44,7 @@ async def create_medicine(
         raise HTTPException(status.HTTP_409_CONFLICT, "SKU already exists")
     doc = body.model_dump()
     doc["category_id"] = to_object_id(body.category_id) if body.category_id else None
-    doc["created_at"] = datetime.now(timezone.utc)
+    doc["created_at"] = datetime.now(UTC)
     res = await db.medicines.insert_one(doc)
     return doc_out(await db.medicines.find_one({"_id": res.inserted_id})) or {}
 
