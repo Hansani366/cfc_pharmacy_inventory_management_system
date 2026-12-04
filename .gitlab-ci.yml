@@ -35,11 +35,15 @@ include:
       when: never
     - when: on_success
 
-# Build and deploy also skip the update branches that Dependabot pushes (dependabot-...).
+# Build and deploy run only on the default branch (main). So only merged code is
+# built and deployed. A push to a feature branch runs the test stage only.
+# They also skip the update branches that Dependabot pushes (dependabot-...).
 # An update must be tested and merged before it reaches the server.
 .no-dependabot-branch:
   rules:
     - if: $CI_COMMIT_BRANCH =~ /^dependabot/
+      when: never
+    - if: $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH
       when: never
     - !reference [.skip-dependabot, rules]
 
