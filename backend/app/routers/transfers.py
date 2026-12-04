@@ -1,11 +1,11 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from ..database import get_db
 from ..deps import get_current_user
-from ..models import doc_out, docs_out, to_object_id
+from ..models import doc_out, to_object_id
 from ..schemas import TransferRequest
 
 router = APIRouter()
@@ -53,13 +53,13 @@ async def create_transfer(
                 "expiry_date": source.get("expiry_date"),
                 "cost_price": source.get("cost_price", 0.0),
                 "supplier_id": source.get("supplier_id"),
-                "received_at": datetime.now(timezone.utc),
+                "received_at": datetime.now(UTC),
             },
         },
         upsert=True,
     )
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     await db.transactions.insert_many([
         {
             "type": "transfer_out", "medicine_id": med_oid, "branch_id": from_oid,

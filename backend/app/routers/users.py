@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
@@ -44,7 +44,7 @@ async def create_user(
         "role": body.role,
         "branch_id": branch_oid,
         "is_active": body.is_active,
-        "created_at": datetime.now(timezone.utc),
+        "created_at": datetime.now(UTC),
     }
     res = await db.users.insert_one(doc)
     return doc_out(await db.users.find_one({"_id": res.inserted_id})) or {}

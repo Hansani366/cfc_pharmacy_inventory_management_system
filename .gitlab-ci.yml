@@ -20,6 +20,29 @@ variables:
   # NOTE: separate folder from /opt/chat-ai-agents to keep this project isolated
   DEPLOY_DIR: "/opt/cfc-ims"
 
+# Dependabot jobs. They run only in the weekly pipeline schedule (DEPENDABOT=true).
+include:
+  - local: .gitlab/dependabot-ci.yml
+
+# Rules for the test, build and deploy jobs:
+# - They skip the weekly Dependabot schedule. Otherwise it would also build and deploy.
+# - They skip merge request pipelines, as before these rules. So one push makes one pipeline.
+.skip-dependabot:
+  rules:
+    - if: $DEPENDABOT == "true"
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: never
+    - when: on_success
+
+# Build and deploy also skip the update branches that Dependabot pushes (dependabot-...).
+# An update must be tested and merged before it reaches the server.
+.no-dependabot-branch:
+  rules:
+    - if: $CI_COMMIT_BRANCH =~ /^dependabot/
+      when: never
+    - !reference [.skip-dependabot, rules]
+
 stages:
   # Defines the sequential order of pipeline stages
   - test
@@ -30,6 +53,7 @@ stages:
 # TEST STAGE
 # -----------------------
 test-job:
+  extends: .skip-dependabot
   # Assigns this job to the 'test' stage
   stage: test
   script:
@@ -44,6 +68,7 @@ test-job:
 # BUILD STAGE
 # -----------------------
 build-job:
+  extends: .no-dependabot-branch
   # Assigns this job to the 'build' stage
   stage: build
   # Uses the official Docker image to run the build commands
@@ -72,6 +97,7 @@ build-job:
 # DEPLOY STAGE
 # -----------------------
 deploy-job:
+  extends: .no-dependabot-branch
   # Assigns this job to the 'deploy' stage
   stage: deploy
   image: alpine:3.19

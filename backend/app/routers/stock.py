@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
@@ -12,7 +12,7 @@ router = APIRouter()
 
 
 def _today_iso() -> str:
-    return datetime.now(timezone.utc).date().isoformat()
+    return datetime.now(UTC).date().isoformat()
 
 
 @router.get("")
@@ -62,7 +62,7 @@ async def stock_in(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Branch not found")
 
     supplier_oid = to_object_id(body.supplier_id) if body.supplier_id else None
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     key = {"medicine_id": med_oid, "branch_id": branch_oid, "batch_no": body.batch_no}
 
     await db.stocks.update_one(
@@ -124,7 +124,7 @@ async def stock_out(
         "user_id": user["_id"],
         "related_branch_id": None,
         "note": body.note,
-        "created_at": datetime.now(timezone.utc),
+        "created_at": datetime.now(UTC),
     })
 
     return doc_out(res) or {}
@@ -138,7 +138,7 @@ async def expiring_soon(
     user: dict = Depends(get_current_user),
 ) -> list[dict]:
     effective = scope_branch(branch_id, user)
-    cutoff = (datetime.now(timezone.utc) + timedelta(days=days)).date().isoformat()
+    cutoff = (datetime.now(UTC) + timedelta(days=days)).date().isoformat()
     filt: dict = {
         "quantity": {"$gt": 0},
         "expiry_date": {"$lte": cutoff},

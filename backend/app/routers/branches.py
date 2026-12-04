@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
@@ -30,7 +30,7 @@ async def create_branch(
 ) -> dict:
     if await db.branches.find_one({"name": body.name}):
         raise HTTPException(status.HTTP_409_CONFLICT, "Branch name already exists")
-    doc = body.model_dump() | {"created_at": datetime.now(timezone.utc)}
+    doc = body.model_dump() | {"created_at": datetime.now(UTC)}
     res = await db.branches.insert_one(doc)
     return doc_out(await db.branches.find_one({"_id": res.inserted_id})) or {}
 

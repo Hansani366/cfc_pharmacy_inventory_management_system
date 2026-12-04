@@ -61,6 +61,16 @@ docker compose up --build
 - Backend reload: edit files under `backend/` and run `docker compose restart backend`.
 - Frontend dev (without nginx): `cd frontend && npm install && npm run dev` (you'll need to expose the backend port or run nginx separately).
 
+## Code checks and dependency updates
+
+- **Pre-commit hooks** run on every `git commit` ([.pre-commit-config.yaml](.pre-commit-config.yaml)). They check file hygiene and YAML/JSON/TOML files. gitleaks stops secrets such as API keys and passwords. Ruff checks the Python code ([ruff.toml](ruff.toml)).
+  - Set them up once after you clone: `uvx pre-commit install`
+  - Check every file: `uvx pre-commit run --all-files`
+- **Dependabot** opens a pull request (GitHub) or a merge request (GitLab) when a dependency has an update or a security fix. Minor and patch updates come in one request a week.
+  - GitHub: [.github/dependabot.yml](.github/dependabot.yml). GitHub runs it by itself.
+  - GitLab: [.gitlab/dependabot.yml](.gitlab/dependabot.yml) and the jobs in [.gitlab/dependabot-ci.yml](.gitlab/dependabot-ci.yml). The comments at the top of the jobs file list the token and the weekly pipeline schedule to set up.
+  - Keep the two files in step when you add a package folder or a Dockerfile.
+
 ## License
 
 Internal demo — adapt as needed.

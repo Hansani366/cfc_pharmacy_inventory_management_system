@@ -1,0 +1,34 @@
+# Pre-commit hooks. They run on the staged files at every `git commit`.
+# Set up once after you clone:   uvx pre-commit install
+# Check every file by hand:      uvx pre-commit run --all-files
+# Update the hook versions:      uvx pre-commit autoupdate
+repos:
+  # File hygiene and broken config files
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-yaml
+        # Syntax check only. GitLab CI uses custom tags such as !reference.
+        args: [--unsafe]
+      - id: check-json
+      - id: check-toml
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+
+  # Secrets such as API keys, tokens and passwords never reach Git
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  # Python lint: syntax errors, undefined names and unused imports
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check

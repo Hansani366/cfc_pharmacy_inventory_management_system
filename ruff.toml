@@ -1,0 +1,17 @@
+# Settings for `ruff check`. The pre-commit hook runs it on every commit.
+# It uses the default rules of Ruff with the changes below.
+target-version = "py311"
+# Code folders. Ruff uses them to tell our own imports from installed packages.
+src = ["backend"]
+
+[lint]
+# A broad `except Exception` is on purpose where we use it. Each place logs the error
+# or returns a clear HTTP error. A background worker or a streamed reply must not crash.
+ignore = ["BLE001"]
+
+[lint.flake8-bugbear]
+# FastAPI reads Depends() and Query() and the others in default arguments on purpose.
+extend-immutable-calls = [
+    "fastapi.Body", "fastapi.Cookie", "fastapi.Depends", "fastapi.File", "fastapi.Form",
+    "fastapi.Header", "fastapi.Path", "fastapi.Query", "fastapi.Security",
+]
