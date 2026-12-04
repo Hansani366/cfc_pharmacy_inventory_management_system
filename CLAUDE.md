@@ -93,4 +93,5 @@ Customer feedback/complaints captured by the chat agent ([backend/app/routers/fe
 - New routers go in `backend/app/routers/`, wired in [backend/app/main.py](backend/app/main.py) with prefix `/api/<name>`.
 - Pass IDs as strings across the wire; convert with `to_object_id` at the edge and only store ObjectIds in Mongo.
 - When a pharmacist endpoint accepts a `branch_id`, route it through `scope_branch` — do not re-implement the role check.
+- Every `$regex` built from user text goes through `re.escape(q.strip())` first (medicines, stock, customers, orders, agent). Without it a search for `(` returns a server error and a phone search starting with `+` matches nothing.
 - Audit any stock-changing path by writing to `transactions` with `type ∈ {in, out, transfer_in, transfer_out}` and the actor's `user_id`.
