@@ -39,6 +39,10 @@ export function AuthProvider({ children }) {
 
   async function login(email, password) {
     const { data } = await api.post('/auth/login', { email, password });
+    // An AI agent service account can call only the agent API. It cannot use these screens.
+    if (data.user.role === 'agent') {
+      throw new Error('This is an AI agent service account. It cannot sign in to the web app.');
+    }
     localStorage.setItem('token', data.access_token);
     setToken(data.access_token);
     setUser(data.user);

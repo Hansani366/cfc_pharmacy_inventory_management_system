@@ -20,13 +20,14 @@ from .routers import (
     transfers,
     users,
 )
-from .seed import seed_if_empty
+from .seed import downgrade_agent_account, seed_if_empty
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     await connect_to_mongo()
     await seed_if_empty(get_db())
+    await downgrade_agent_account(get_db())
     yield
     await close_mongo_connection()
 

@@ -13,10 +13,11 @@ class Settings(BaseSettings):
     admin_password: str = "admin123"
     pharmacist_password: str = "pharma123"
 
-    # Dedicated least-privilege-by-convention service account for the chat AI
-    # agent (admin role so it can read every branch, but a separate identity so
-    # its secret rotates independently of the human admin login and its audit
-    # trail is distinguishable).
+    # Service account of the chat AI agent (SRS FR-049). It has the "agent" role:
+    # it can call only the agent API (deps.require_agent), which shows every
+    # branch. It cannot use the staff routes. A separate identity also lets its
+    # secret rotate apart from the human admin login. The voice AI agent gets its
+    # own "agent" account on the Users page (FR-071).
     agent_email: str = "agent@cfcpharmacy.local"
     agent_password: str = "agent123"
 

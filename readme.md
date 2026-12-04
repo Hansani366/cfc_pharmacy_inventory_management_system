@@ -24,7 +24,7 @@ Once the services are healthy, open **http://localhost** in your browser.
 
 ### Default credentials
 
-The first run seeds one admin, a chat-agent service account, and two flagship pharmacist accounts. The other 52 branches exist but have no pharmacist login — the admin can create those via the user management page.
+The first run seeds one admin, a chat-agent service account (role `agent`: it can call only the agent API), and two flagship pharmacist accounts. The other 52 branches exist but have no pharmacist login — the admin can create those via the user management page.
 
 | Role       | Email                            | Password    | Branch                                    |
 | ---------- | -------------------------------- | ----------- | ----------------------------------------- |

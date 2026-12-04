@@ -80,7 +80,9 @@ export default function Users() {
             key: 'role', header: 'Role', width: '120px',
             render: (r) => r.role === 'admin'
               ? <span className="badge-green">Admin</span>
-              : <span className="badge-slate">Pharmacist</span>,
+              : r.role === 'agent'
+                ? <span className="badge-amber">AI agent</span>
+                : <span className="badge-slate">Pharmacist</span>,
           },
           {
             key: 'branch_id', header: 'Branch',
@@ -148,7 +150,7 @@ function UserModal({ open, initial, branches, onClose, onSave, busy }) {
   const valid =
     form.full_name.trim() &&
     (isEdit || (form.email.trim() && form.password.length >= 6)) &&
-    (form.role === 'admin' || form.branch_id);
+    (form.role !== 'pharmacist' || form.branch_id);
 
   return (
     <Modal
@@ -168,7 +170,7 @@ function UserModal({ open, initial, branches, onClose, onSave, busy }) {
                 password: form.password,
                 full_name: form.full_name.trim(),
                 role: form.role,
-                branch_id: form.role === 'admin' ? null : form.branch_id,
+                branch_id: form.role !== 'pharmacist' ? null : form.branch_id,
                 is_active: form.is_active,
               };
               onSave(payload);
@@ -191,16 +193,18 @@ function UserModal({ open, initial, branches, onClose, onSave, busy }) {
           <select className="input" value={form.role} onChange={(e) => set('role', e.target.value)}>
             <option value="pharmacist">Pharmacist</option>
             <option value="admin">Admin</option>
+            {/* Service account of the chat or the voice AI agent. It can call only the agent API. */}
+            <option value="agent">AI agent (service account)</option>
           </select>
         </Field>
         <Field label="Branch">
           <select
             className="input"
-            value={form.role === 'admin' ? '' : form.branch_id}
-            disabled={form.role === 'admin'}
+            value={form.role !== 'pharmacist' ? '' : form.branch_id}
+            disabled={form.role !== 'pharmacist'}
             onChange={(e) => set('branch_id', e.target.value)}
           >
-            <option value="">{form.role === 'admin' ? 'All branches' : 'Select branch…'}</option>
+            <option value="">{form.role !== 'pharmacist' ? 'All branches' : 'Select branch…'}</option>
             {branches.map((b) => (
               <option key={b.id} value={b.id}>{b.name}</option>
             ))}

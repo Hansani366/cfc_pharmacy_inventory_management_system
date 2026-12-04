@@ -33,7 +33,7 @@ class UserOut(BaseModel):
     id: str
     email: str
     full_name: str
-    role: Literal["admin", "pharmacist"]
+    role: Literal["admin", "pharmacist", "agent"]
     branch_id: str | None = None
     is_active: bool = True
 
@@ -50,14 +50,14 @@ class UserCreate(BaseModel):
     email: Email
     password: str = Field(min_length=6)
     full_name: str
-    role: Literal["admin", "pharmacist"]
+    role: Literal["admin", "pharmacist", "agent"]
     branch_id: str | None = None
     is_active: bool = True
 
 
 class UserUpdate(BaseModel):
     full_name: str | None = None
-    role: Literal["admin", "pharmacist"] | None = None
+    role: Literal["admin", "pharmacist", "agent"] | None = None
     branch_id: str | None = None
     is_active: bool | None = None
     password: str | None = Field(default=None, min_length=6)

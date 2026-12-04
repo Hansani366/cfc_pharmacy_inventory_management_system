@@ -27,7 +27,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from ..config import settings
 from ..crypto import decrypt_bytes, encrypt_bytes
 from ..database import get_db
-from ..deps import get_current_user, require_admin, scope_branch
+from ..deps import get_current_user, require_agent, scope_branch
 from ..models import doc_out, docs_out, next_reference, to_object_id
 from ..schemas import PrescriptionActionIn, PrescriptionAgentIn, PrescriptionConfirmIn
 from .agent import _resolve_branches
@@ -45,7 +45,7 @@ MAX_IMAGE_BYTES = 8 * 1024 * 1024  # WhatsApp images are ~0.1–2 MB
 async def create_prescription(
     body: PrescriptionAgentIn,
     db: AsyncIOMotorDatabase = Depends(get_db),
-    user: dict = Depends(require_admin),  # the chat agent's service account
+    user: dict = Depends(require_agent),  # the chat agent's service account (role agent)
 ) -> dict:
     if not body.consent:
         raise HTTPException(
@@ -233,7 +233,7 @@ async def confirm_quote(
     reference: str,
     body: PrescriptionConfirmIn,
     db: AsyncIOMotorDatabase = Depends(get_db),
-    user: dict = Depends(require_admin),  # the chat agent's service account
+    user: dict = Depends(require_agent),  # the chat agent's service account (role agent)
 ) -> dict:
     """Customer's accept/decline of a quote, relayed by the chat agent. On
     accept, creates the `rx` order traceable to the quoting pharmacist."""

@@ -16,7 +16,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from pymongo import ReturnDocument
 
 from ..database import get_db
-from ..deps import get_current_user, require_admin
+from ..deps import get_any_user, require_admin
 from ..models import doc_out, docs_out, to_object_id
 from ..schemas import FeedbackIn, FeedbackUpdate
 
@@ -37,7 +37,7 @@ async def _next_reference(db: AsyncIOMotorDatabase) -> str:
 async def create_feedback(
     body: FeedbackIn,
     db: AsyncIOMotorDatabase = Depends(get_db),
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(get_any_user),  # staff or an agent service account
 ) -> dict:
     reference = await _next_reference(db)
     doc = body.model_dump() | {

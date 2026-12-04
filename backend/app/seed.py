@@ -91,6 +91,17 @@ def _branch_meta(name: str) -> tuple[str, str, list[str]]:
     )
 
 
+async def downgrade_agent_account(db: AsyncIOMotorDatabase) -> None:
+    """Databases seeded before the agent role gave the chat agent account the
+    admin role. Move that one account (AGENT_EMAIL) to the agent role. A voice
+    agent account made by hand on the Users page is changed there."""
+    res = await db.users.update_one(
+        {"email": settings.agent_email, "role": "admin"}, {"$set": {"role": "agent"}}
+    )
+    if res.modified_count:
+        log.info("Changed %s from the admin role to the agent role", settings.agent_email)
+
+
 async def seed_if_empty(db: AsyncIOMotorDatabase) -> None:
     if await db.users.count_documents({}) > 0:
         return
@@ -124,10 +135,10 @@ async def seed_if_empty(db: AsyncIOMotorDatabase) -> None:
         {"email": settings.admin_email, "password_hash": hash_password(settings.admin_password),
          "full_name": "System Administrator", "role": "admin", "branch_id": None,
          "is_active": True, "created_at": now},
-        # Service account used by the chat AI agent — separate identity from
-        # the human admin so its secret can rotate independently.
+        # Service account used by the chat AI agent. The "agent" role can call
+        # only the agent API (least privilege, deps.require_agent).
         {"email": settings.agent_email, "password_hash": hash_password(settings.agent_password),
-         "full_name": "Chat AI Agent (service account)", "role": "admin", "branch_id": None,
+         "full_name": "Chat AI Agent (service account)", "role": "agent", "branch_id": None,
          "is_active": True, "created_at": now},
         {"email": "maharagama@cfcpharmacy.local",
          "password_hash": hash_password(settings.pharmacist_password),
