@@ -265,7 +265,7 @@ async def list_branches_for_agent(
 
 @router.get("/orders")
 async def order_status_for_agent(
-    phone: str = Query(min_length=7, description="Customer phone (WhatsApp identity)"),
+    phone: str = Query(min_length=7, description="Customer phone (WhatsApp number or the caller ID of a voice call)"),
     reference: str | None = Query(default=None, description="OD-/RS-/RX- reference"),
     db: AsyncIOMotorDatabase = Depends(get_db),
     _admin: dict = Depends(require_admin),

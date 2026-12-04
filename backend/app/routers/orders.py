@@ -118,7 +118,7 @@ async def create_agent_order(
     if len(body.items) > settings.order_max_lines:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            f"Too many items — chat orders are capped at {settings.order_max_lines} medicines",
+            f"Too many items — agent orders are capped at {settings.order_max_lines} medicines",
         )
     for it in body.items:
         if it.quantity > settings.order_max_line_qty:
