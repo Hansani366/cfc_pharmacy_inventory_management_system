@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -19,12 +20,14 @@ async def list_medicines(
     _user: dict = Depends(get_current_user),
 ) -> list[dict]:
     filt: dict = {}
-    if q:
+    if q and q.strip():
+        # Escape the text so "(" or "+" is a normal letter and not a regex symbol
+        safe = re.escape(q.strip())
         filt["$or"] = [
-            {"name": {"$regex": q, "$options": "i"}},
-            {"generic_name": {"$regex": q, "$options": "i"}},
-            {"sku": {"$regex": q, "$options": "i"}},
-            {"manufacturer": {"$regex": q, "$options": "i"}},
+            {"name": {"$regex": safe, "$options": "i"}},
+            {"generic_name": {"$regex": safe, "$options": "i"}},
+            {"sku": {"$regex": safe, "$options": "i"}},
+            {"manufacturer": {"$regex": safe, "$options": "i"}},
         ]
     if category_id:
         oid = to_object_id(category_id)

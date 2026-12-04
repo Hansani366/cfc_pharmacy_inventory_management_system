@@ -10,6 +10,7 @@ preferred branch). Consents default to False and are only set True by an
 explicit customer action relayed through the agent.
 """
 
+import re
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -58,10 +59,12 @@ async def list_customers(
     _admin: dict = Depends(require_admin),
 ) -> list[dict]:
     filt: dict = {}
-    if q:
+    if q and q.strip():
+        # Escape the text. A phone number starts with "+", which is a regex symbol.
+        safe = re.escape(q.strip())
         filt = {"$or": [
-            {"phone": {"$regex": q.strip(), "$options": "i"}},
-            {"name": {"$regex": q.strip(), "$options": "i"}},
+            {"phone": {"$regex": safe, "$options": "i"}},
+            {"name": {"$regex": safe, "$options": "i"}},
         ]}
     rows = [c async for c in db.customers.find(filt).sort("last_seen_at", -1).limit(limit)]
     return docs_out(rows)

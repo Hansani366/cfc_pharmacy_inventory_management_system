@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -27,14 +28,16 @@ async def list_stock(
     if effective:
         filt["branch_id"] = to_object_id(effective)
 
-    if q:
-        # match medicine name via lookup-then-filter
+    if q and q.strip():
+        # match medicine name via lookup-then-filter.
+        # Escape the text so "(" or "+" is a normal letter and not a regex symbol.
+        safe = re.escape(q.strip())
         med_ids = [
             d["_id"] async for d in db.medicines.find(
                 {"$or": [
-                    {"name": {"$regex": q, "$options": "i"}},
-                    {"sku": {"$regex": q, "$options": "i"}},
-                    {"generic_name": {"$regex": q, "$options": "i"}},
+                    {"name": {"$regex": safe, "$options": "i"}},
+                    {"sku": {"$regex": safe, "$options": "i"}},
+                    {"generic_name": {"$regex": safe, "$options": "i"}},
                 ]},
                 {"_id": 1},
             )
