@@ -4,7 +4,7 @@ These endpoints serve two existing AI agents: the CFC Pharmacy chat AI agent (Wh
 
 ## Voice AI agent notes
 
-- The voice agent logs in with its own service account (SRS FR-071). An admin creates it on the Users page with the `admin` role, separate from the chat agent account. Disable one account to stop one agent without the other.
+- The voice agent logs in with its own service account (SRS FR-071). An admin creates it on the Users page with the **AI agent** (`agent`) role, separate from the chat agent account. Disable one account to stop one agent without the other.
 - It uses `check_availability`, `find_branch`, `place_order`, `check_order_status` and `log_feedback`. A caller cannot send a photo, so prescriptions stay on WhatsApp.
 - It sends the caller ID of the call as `phone` (SRS FR-073), never a number the caller says.
 - Store the LiveKit call id in `conversation_id` (SRS FR-070).
@@ -14,7 +14,9 @@ These endpoints serve two existing AI agents: the CFC Pharmacy chat AI agent (Wh
 
 Read-only endpoints designed for an external chat or voice AI agent. Given a natural-language question like *"Do you have Panadol at the Kandy branch?"*, the agent extracts a medicine fragment and an optional branch fragment, makes one call, and renders the answer.
 
-All endpoints are mounted under `/api/agent`. They reuse the existing bearer-JWT auth and require the `admin` role so the agent can see every branch.
+All endpoints are mounted under `/api/agent`. They reuse the existing bearer-JWT auth and require the `agent` role (admins may also call them to test). They do not scope by branch, so the agent sees every branch.
+
+An `agent` account can call only the agent tools: `GET /api/agent/*`, `POST /api/orders/agent`, `POST /api/prescriptions`, `POST /api/prescriptions/{reference}/confirm`, `POST /api/feedback` and `GET /api/auth/me`. Every other API returns 403 for it, so a leaked agent token cannot change stock or users (SRS NFR-011, ISD-024). It also cannot sign in to the web app.
 
 ## Authentication
 
@@ -31,7 +33,7 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost/api/agent/availability?q
 
 Tokens expire after `JWT_EXPIRE_MINUTES` (default 720, i.e. 12 hours). For a long-running agent, either re-login on 401 or raise that value via `.env`.
 
-> **Service account (Phase 1):** the seed now creates a dedicated chat-agent identity — `AGENT_EMAIL` / `AGENT_PASSWORD` in `.env` (default `agent@pharmacy.local` / `agent123`), admin role. The agent should log in with this account, not the human admin login, so its secret rotates independently and its activity is distinguishable.
+> **Service account (Phase 1):** the seed now creates a dedicated chat-agent identity — `AGENT_EMAIL` / `AGENT_PASSWORD` in `.env` (default `agent@pharmacy.local` / `agent123`), `agent` role. A database seeded before the agent role had this account as admin: the API moves it to the `agent` role at start. The agent should log in with this account, not the human admin login, so its secret rotates independently and its activity is distinguishable.
 
 ---
 
@@ -174,7 +176,7 @@ Lean branch list intended for the agent to disambiguate user-uttered branch name
 
 ## `POST /api/feedback`
 
-Customer feedback / complaint tickets (Phase 1). Any authenticated account may create (the chat agent uses its service account); listing (`GET /api/feedback`, filterable by `status` / `category`) and status changes (`PATCH /api/feedback/{id}`) are admin-only, surfaced in the SPA under **Admin → Feedback**.
+Customer feedback / complaint tickets (Phase 1). Any authenticated account may create, agent accounts included (the chat agent uses its service account); listing (`GET /api/feedback`, filterable by `status` / `category`) and status changes (`PATCH /api/feedback/{id}`) are admin-only, surfaced in the SPA under **Admin → Feedback**.
 
 ```bash
 curl -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \

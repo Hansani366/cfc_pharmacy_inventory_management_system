@@ -49,7 +49,7 @@ Browser → nginx (`frontend` container, host :8083 → container :80) → FastA
 - **Email validation is deliberately permissive** ([backend/app/schemas.py:7](backend/app/schemas.py#L7)) so that `.local` TLDs used by seeded accounts (e.g. `admin@pharmacy.local`) pass — don't swap in `EmailStr`.
 
 ### Auth & branch scoping (read before touching any router)
-JWT bearer tokens; two roles: `admin` and `pharmacist`. The critical helper is `scope_branch(requested, user)` in [backend/app/deps.py:36](backend/app/deps.py#L36):
+JWT bearer tokens; three roles: `admin`, `pharmacist` and `agent` (the AI agent service accounts). **Deny by default for agents:** `get_current_user` (staff) and `require_admin` refuse the `agent` role; only `require_agent` (agent or admin) and `get_any_user` let it in, and only the seven agent tool routes plus `GET /api/auth/me` use them. A new route that an agent must call has to opt in explicitly. Never switch a staff route to `get_any_user`. The critical helper is `scope_branch(requested, user)` in [backend/app/deps.py:57](backend/app/deps.py#L57):
 - **Admin** can request any `branch_id`, and `None` means "all branches".
 - **Pharmacist** is forced to their own `branch_id`; any mismatch returns 403.
 
@@ -65,7 +65,7 @@ Every router that accepts a `branch_id` query/body must route it through `scope_
 
 ### Agent API (`/api/agent`)
 Read-only endpoints designed for the external chat AI agent and voice AI agent (both existed before this system; the SRS makes these APIs a Must) — see [AGENT_API.md](AGENT_API.md) for the full contract. Key points to preserve when editing [backend/app/routers/agent.py](backend/app/routers/agent.py):
-- **Admin role required** so the agent can see every branch. The agent logs in with the seeded **service account** (`AGENT_EMAIL`/`AGENT_PASSWORD`, default `agent@pharmacy.local`), not the human admin.
+- **`require_agent`** (role `agent`, or `admin` for testing). These routes do not use `scope_branch`, so the agent sees every branch without the admin role (SRS NFR-011, ISD-024). The agent logs in with the seeded **service account** (`AGENT_EMAIL`/`AGENT_PASSWORD`, default `agent@pharmacy.local`, role `agent`), not the human admin. `seed.downgrade_agent_account` moves an older admin-role `AGENT_EMAIL` account to `agent` at start. The web app refuses to sign in an agent account.
 - Medicine search regex-escapes the user query before substring-matching `name`/`generic_name`/`sku` — keep that escape in place. When the substring pass finds nothing, `_fuzzy_resolve_medicines` falls back to difflib similarity (threshold 0.72 against names, generic names, and their words) and flags the response `query.match_type: "fuzzy"` + a cautionary `note` — the chat agent relies on that flag to present results as "did you mean…?", so don't drop it.
 - Branch resolver splits on whitespace and requires *every* token to appear in `name` or `district` (order-agnostic), or accepts a raw ObjectId. Don't regress this to a single-substring match.
 - `/api/agent/branches` also returns `branch_type` / `opening_hours` / `services` (seeded placeholders by outlet type in [backend/app/seed.py](backend/app/seed.py)).

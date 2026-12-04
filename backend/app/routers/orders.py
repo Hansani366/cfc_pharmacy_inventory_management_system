@@ -26,7 +26,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from ..config import settings
 from ..database import get_db
-from ..deps import get_current_user, require_admin, scope_branch
+from ..deps import get_current_user, require_agent, scope_branch
 from ..models import doc_out, docs_out, next_reference, to_object_id
 from ..schemas import AgentOrderIn, OrderStatusUpdate
 from .agent import _resolve_branches
@@ -112,7 +112,7 @@ async def create_order_record(
 async def create_agent_order(
     body: AgentOrderIn,
     db: AsyncIOMotorDatabase = Depends(get_db),
-    user: dict = Depends(require_admin),  # the chat agent's service account
+    user: dict = Depends(require_agent),  # the agent service accounts (role agent)
 ) -> dict:
     # --- quantity caps (compliance gate) ---
     if len(body.items) > settings.order_max_lines:

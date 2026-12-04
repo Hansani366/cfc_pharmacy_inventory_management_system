@@ -6,8 +6,9 @@ but return per-batch rows and require multiple round trips to resolve names →
 ids → batches → aggregates. This module collapses that into one call with a
 chat-friendly response shape.
 
-Auth: reuses the existing bearer JWT and requires `admin` so the agent always
-sees every branch.
+Auth: reuses the existing bearer JWT and requires the `agent` role (or `admin`
+for staff tests). These routes do not scope by branch, so the agent always sees
+every branch. An agent account cannot call the staff routes (deps.py).
 """
 
 import re
@@ -18,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from ..database import get_db
-from ..deps import require_admin
+from ..deps import require_agent
 from ..models import to_object_id
 
 router = APIRouter()
@@ -42,7 +43,7 @@ async def availability(
     limit: int = Query(default=10, ge=1, le=50, description="Max medicines to return"),
     offset: int = Query(default=0, ge=0, description="Skip this many medicines (for pagination)"),
     db: AsyncIOMotorDatabase = Depends(get_db),
-    _admin: dict = Depends(require_admin),
+    _agent: dict = Depends(require_agent),
 ) -> dict:
     """Aggregate medicine availability for a chat agent.
 
@@ -227,7 +228,7 @@ async def availability(
 async def list_branches_for_agent(
     q: str | None = Query(default=None, description="Fragment of branch name or district"),
     db: AsyncIOMotorDatabase = Depends(get_db),
-    _admin: dict = Depends(require_admin),
+    _agent: dict = Depends(require_agent),
 ) -> list[dict]:
     """Lean branch list for an agent that needs to resolve a user-uttered branch name.
 
@@ -268,7 +269,7 @@ async def order_status_for_agent(
     phone: str = Query(min_length=7, description="Customer phone (WhatsApp number or the caller ID of a voice call)"),
     reference: str | None = Query(default=None, description="OD-/RS-/RX- reference"),
     db: AsyncIOMotorDatabase = Depends(get_db),
-    _admin: dict = Depends(require_admin),
+    _agent: dict = Depends(require_agent),
 ) -> dict:
     """Chat-friendly status lookup: a customer's recent orders, reservations
     and prescriptions — or one specific reference. The phone is always

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from ..database import get_db
-from ..deps import get_current_user
+from ..deps import get_any_user
 from ..models import doc_out
 from ..schemas import LoginRequest, LoginResponse, UserOut
 from ..security import create_access_token, verify_password
@@ -22,7 +22,7 @@ async def login(body: LoginRequest, db: AsyncIOMotorDatabase = Depends(get_db)) 
 
 
 @router.get("/me", response_model=UserOut)
-async def me(user: dict = Depends(get_current_user)) -> UserOut:
+async def me(user: dict = Depends(get_any_user)) -> UserOut:
     return UserOut(**_user_out(user))
 
 
