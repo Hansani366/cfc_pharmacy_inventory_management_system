@@ -1,0 +1,1665 @@
+{
+  "info": {
+    "name": "CFC Agent API test",
+    "description": "Postman tests for the CFC Pharmacy Agent API: the seven tools of the chat and voice AI agents.\n\nBefore you run it:\n1. Start the app with `docker compose up -d --build` (http://localhost:8083).\n2. Check the login variables. They must match the seeded accounts.\n\nRun the whole collection in order with the Collection Runner. Folder 2 adds Panadol as test data, because the seed has no Panadol and the 'panadl' test (TC-032) needs it.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{agentToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "1. Login",
+      "description": "The agent logs in with its own service account. It never uses the admin login (SRS FR-071).",
+      "item": [
+        {
+          "name": "Admin login (for the test data)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"adminToken\", pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Agent login (service account)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{agentEmail}}\",\n  \"password\": \"{{agentPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Role is agent, not admin (ISD-024)\", () => pm.expect(body.user.role).to.eql(\"agent\"));",
+                  "pm.collectionVariables.set(\"agentToken\", body.access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Agent: who am I",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Role is agent\", () => pm.expect(pm.response.json().role).to.eql(\"agent\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login with a wrong password (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{agentEmail}}\",\n  \"password\": \"wrong-password\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Test data (admin)",
+      "description": "The seed data has no Panadol. These requests add Panadol 500mg and a batch at Kandy Premium so the 'panadl' test (TC-032) has something to match. Safe to run again: the medicine is made once and the batch only grows.",
+      "item": [
+        {
+          "name": "Add Panadol 500mg to the catalogue",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/medicines",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "medicines"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Panadol 500mg\",\n  \"generic_name\": \"Paracetamol\",\n  \"sku\": \"PND500\",\n  \"manufacturer\": \"GSK\",\n  \"unit\": \"tablet\",\n  \"price\": 8.0,\n  \"reorder_level\": 50,\n  \"is_otc\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Created, or it is already there\", () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Find the Panadol id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/medicines?q=PND500",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "medicines"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "PND500"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const med = pm.response.json().find(m => m.sku === \"PND500\");",
+                  "pm.test(\"Panadol is in the catalogue\", () => pm.expect(med).to.not.be.undefined);",
+                  "pm.collectionVariables.set(\"panadolId\", med.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Find the Kandy Premium branch id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/agent/branches?q={{branch}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "agent",
+                "branches"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "{{branch}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const rows = pm.response.json();",
+                  "pm.test(\"Exactly one branch\", () => pm.expect(rows.length).to.eql(1));",
+                  "pm.collectionVariables.set(\"branchId\", rows[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Stock in a Panadol batch at Kandy Premium",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/stock/in",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "stock",
+                "in"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"medicine_id\": \"{{panadolId}}\",\n  \"branch_id\": \"{{branchId}}\",\n  \"batch_no\": \"PND-POSTMAN-01\",\n  \"expiry_date\": \"2027-12-31\",\n  \"quantity\": 100,\n  \"cost_price\": 6.0,\n  \"note\": \"Postman test data\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. check_availability",
+      "description": "GET /api/agent/availability. One call answers where it is, how many and when it expires.",
+      "item": [
+        {
+          "name": "Misspelt name \"panadl\" (fuzzy match, TC-032)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/agent/availability?q=panadl",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "agent",
+                "availability"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "panadl"
+                }
+              ]
+            },
+            "description": "A customer types 'panadl' for 'Panadol'. The exact search finds nothing. The API then tries a fuzzy match and marks it, so the agent asks 'Did you mean Panadol?' before it gives the stock."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Result is marked fuzzy\", () => pm.expect(body.query.match_type).to.eql(\"fuzzy\"));",
+                  "pm.test(\"Has a note to confirm the medicine\", () => pm.expect(body.note).to.be.a(\"string\").and.not.empty);",
+                  "pm.test(\"Panadol is found\", () => pm.expect(body.matches.map(m => m.medicine.name).join()).to.include(\"Panadol\"));",
+                  "pm.test(\"Panadol is in stock\", () => pm.expect(body.matches.find(m => m.medicine.name.includes(\"Panadol\")).summary.in_stock).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Panadol at Kandy Premium (exact match)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/agent/availability?q=panadol&branch={{branch}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "agent",
+                "availability"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "panadol"
+                },
+                {
+                  "key": "branch",
+                  "value": "{{branch}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Result is exact\", () => pm.expect(body.query.match_type).to.eql(\"exact\"));",
+                  "pm.test(\"Searched one branch\", () => pm.expect(body.branches_searched.length).to.eql(1));",
+                  "const row = body.matches[0].branches[0];",
+                  "pm.test(\"Branch row has quantity, nearest expiry and reorder flag\", () => {",
+                  "    pm.expect(row.quantity).to.be.above(0);",
+                  "    pm.expect(row).to.have.property(\"nearest_expiry\");",
+                  "    pm.expect(row).to.have.property(\"below_reorder\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Paracetamol in every branch",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/agent/availability?q=paracetamol",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "agent",
+                "availability"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "paracetamol"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Finds Paracetamol\", () => pm.expect(body.matches.length).to.be.above(0));",
+                  "pm.test(\"Branches are sorted by quantity, largest first\", () => {",
+                  "    for (const m of body.matches) {",
+                  "        const q = m.branches.map(b => b.quantity);",
+                  "        pm.expect(q).to.eql([...q].sort((a, b) => b - a));",
+                  "    }",
+                  "});",
+                  "pm.test(\"Medicine has the is_otc flag\", () => pm.expect(body.matches[0].medicine).to.have.property(\"is_otc\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Branch words in any order (\"Premium Kandy\")",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/agent/availability?q=paracetamol&branch=Premium Kandy",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "agent",
+                "availability"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "paracetamol"
+                },
+                {
+                  "key": "branch",
+                  "value": "Premium Kandy"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Finds the same single branch\", () => {",
+                  "    const b = pm.response.json().branches_searched;",
+                  "    pm.expect(b.length).to.eql(1);",
+                  "    pm.expect(b[0].id).to.eql(pm.collectionVariables.get(\"branchId\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Branch only, first page",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/agent/availability?branch={{branch}}&limit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "agent",
+                "availability"
+              ],
+              "query": [
+                {
+                  "key": "branch",
+                  "value": "{{branch}}"
+                },
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const p = pm.response.json().pagination;",
+                  "pm.test(\"Returns at most 5\", () => pm.expect(p.returned).to.be.at.most(5));",
+                  "pm.test(\"Has a pagination block\", () => pm.expect(p).to.include.keys(\"offset\", \"limit\", \"total\", \"has_more\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Branch only, second page",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/agent/availability?branch={{branch}}&limit=5&offset=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "agent",
+                "availability"
+              ],
+              "query": [
+                {
+                  "key": "branch",
+                  "value": "{{branch}}"
+                },
+                {
+                  "key": "limit",
+                  "value": "5"
+                },
+                {
+                  "key": "offset",
+                  "value": "5"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Offset is echoed\", () => pm.expect(pm.response.json().pagination.offset).to.eql(5));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Include expired batches",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/agent/availability?q=insulin&include_expired=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "agent",
+                "availability"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "insulin"
+                },
+                {
+                  "key": "include_expired",
+                  "value": "true"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Flag is echoed\", () => pm.expect(pm.response.json().query.include_expired).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown medicine (empty result with a note)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/agent/availability?q=zzqqxx",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "agent",
+                "availability"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "zzqqxx"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"No matches\", () => pm.expect(body.matches).to.be.empty);",
+                  "pm.test(\"Has a note\", () => pm.expect(body.note).to.be.a(\"string\").and.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Special characters are safe (\"(\")",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/agent/availability?q=(",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "agent",
+                "availability"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "("
+                }
+              ]
+            },
+            "description": "The query is regex-escaped. Without it this returns a server error."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "No medicine and no branch (400)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/agent/availability",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "agent",
+                "availability"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "No token (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/agent/availability?q=panadol",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "agent",
+                "availability"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "panadol"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. find_branch",
+      "description": "GET /api/agent/branches",
+      "item": [
+        {
+          "name": "Branches in Kandy",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/agent/branches?q=kandy",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "agent",
+                "branches"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "kandy"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const rows = pm.response.json();",
+                  "pm.test(\"More than one branch\", () => pm.expect(rows.length).to.be.above(1));",
+                  "pm.test(\"Rows have type, hours and services\", () => pm.expect(rows[0]).to.include.keys(\"branch_type\", \"opening_hours\", \"services\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "All branches",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/agent/branches",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "agent",
+                "branches"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Has branches\", () => pm.expect(pm.response.json().length).to.be.above(0));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. place_order",
+      "description": "POST /api/orders/agent. At most 5 lines and 10 units a line. Branch and medicines must each match one row.",
+      "item": [
+        {
+          "name": "OTC order for Panadol",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/agent",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "agent"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_type\": \"otc\",\n  \"customer_phone\": \"{{phone}}\",\n  \"customer_name\": \"Postman Test\",\n  \"branch\": \"{{branch}}\",\n  \"items\": [\n    {\n      \"medicine\": \"Panadol 500mg\",\n      \"quantity\": 2\n    }\n  ],\n  \"conversation_id\": \"postman-1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                  "const ref = pm.response.json().reference;",
+                  "pm.test(\"Reference starts with OD-\", () => pm.expect(ref).to.match(/^OD-/));",
+                  "pm.collectionVariables.set(\"orderRef\", ref);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reservation with a prescription item",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/agent",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "agent"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_type\": \"reservation\",\n  \"customer_phone\": \"{{phone}}\",\n  \"customer_name\": \"Postman Test\",\n  \"branch\": \"{{branch}}\",\n  \"items\": [\n    {\n      \"medicine\": \"Metformin 500mg\",\n      \"quantity\": 1\n    }\n  ],\n  \"conversation_id\": \"postman-1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Reference starts with RS-\", () => pm.expect(body.reference).to.match(/^RS-/));",
+                  "pm.test(\"Needs a prescription at pickup\", () => pm.expect(body.requires_prescription_at_pickup).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "OTC order with a prescription-only item (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/agent",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "agent"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_type\": \"otc\",\n  \"customer_phone\": \"{{phone}}\",\n  \"branch\": \"{{branch}}\",\n  \"items\": [\n    {\n      \"medicine\": \"Amoxicillin 250mg\",\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "More than 10 units (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/agent",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "agent"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_type\": \"otc\",\n  \"customer_phone\": \"{{phone}}\",\n  \"branch\": \"{{branch}}\",\n  \"items\": [\n    {\n      \"medicine\": \"Panadol 500mg\",\n      \"quantity\": 11\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Branch name matches many (400 lists them)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/agent",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "agent"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_type\": \"otc\",\n  \"customer_phone\": \"{{phone}}\",\n  \"branch\": \"kandy\",\n  \"items\": [\n    {\n      \"medicine\": \"Panadol 500mg\",\n      \"quantity\": 1\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Detail names the branches\", () => pm.expect(pm.response.json().detail).to.include(\"Kandy\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. upload_prescription",
+      "description": "POST /api/prescriptions. The image is stored encrypted.",
+      "item": [
+        {
+          "name": "Without consent (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/prescriptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "prescriptions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_phone\": \"{{phone}}\",\n  \"customer_name\": \"Postman Test\",\n  \"branch\": \"{{branch}}\",\n  \"image_base64\": \"iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAH0lEQVR4nGM4cec/VRDDqEGjBo0aNGrQqEGjBg28QQC0m+8MXhg2LAAAAABJRU5ErkJggg==\",\n  \"image_mime\": \"image/png\",\n  \"consent\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Detail says: consent\", () => pm.expect(JSON.stringify(pm.response.json().detail).toLowerCase()).to.include(\"consent\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "With consent",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/prescriptions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "prescriptions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customer_phone\": \"{{phone}}\",\n  \"customer_name\": \"Postman Test\",\n  \"branch\": \"{{branch}}\",\n  \"image_base64\": \"iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAAH0lEQVR4nGM4cec/VRDDqEGjBo0aNGrQqEGjBg28QQC0m+8MXhg2LAAAAABJRU5ErkJggg==\",\n  \"image_mime\": \"image/png\",\n  \"conversation_id\": \"postman-1\",\n  \"consent\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Reference starts with RX-\", () => pm.expect(body.reference).to.match(/^RX-/));",
+                  "pm.test(\"Status is received\", () => pm.expect(body.status).to.eql(\"received\"));",
+                  "pm.collectionVariables.set(\"prescriptionRef\", body.reference);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Confirm before a pharmacist quotes (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/prescriptions/{{prescriptionRef}}/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "prescriptions",
+                "{{prescriptionRef}}",
+                "confirm"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"accept\": true,\n  \"customer_phone\": \"{{phone}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Refused until it is quoted\", () => pm.expect(pm.response.code).to.be.oneOf([400, 409]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. check_order_status",
+      "description": "GET /api/agent/orders. The phone must match, so a customer never reads another customer's orders.",
+      "item": [
+        {
+          "name": "All records for the phone",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/agent/orders?phone={{phone}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "agent",
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "phone",
+                  "value": "{{phone}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const refs = pm.response.json().results.map(r => r.reference);",
+                  "pm.test(\"Has the new order and prescription\", () => {",
+                  "    pm.expect(refs).to.include(pm.collectionVariables.get(\"orderRef\"));",
+                  "    pm.expect(refs).to.include(pm.collectionVariables.get(\"prescriptionRef\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "One order by reference",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/agent/orders?phone={{phone}}&reference={{orderRef}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "agent",
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "phone",
+                  "value": "{{phone}}"
+                },
+                {
+                  "key": "reference",
+                  "value": "{{orderRef}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const rows = pm.response.json().results;",
+                  "pm.test(\"Only that order\", () => {",
+                  "    pm.expect(rows.length).to.eql(1);",
+                  "    pm.expect(rows[0].reference).to.eql(pm.collectionVariables.get(\"orderRef\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Right reference, wrong phone (nothing)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/agent/orders?phone=+94700000000&reference={{orderRef}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "agent",
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "phone",
+                  "value": "+94700000000"
+                },
+                {
+                  "key": "reference",
+                  "value": "{{orderRef}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Another phone cannot read it\", () => {",
+                  "    if (pm.response.code === 200) pm.expect(pm.response.json().results).to.be.empty;",
+                  "    else pm.expect(pm.response.code).to.eql(404);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8. log_feedback",
+      "description": "POST /api/feedback",
+      "item": [
+        {
+          "name": "Log a complaint",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/feedback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "feedback"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category\": \"complaint\",\n  \"message\": \"Postman test: the Kandy branch had a long queue.\",\n  \"customer_name\": \"Postman Test\",\n  \"customer_phone\": \"{{phone}}\",\n  \"branch\": \"{{branch}}\",\n  \"conversation_id\": \"postman-1\",\n  \"source\": \"chat\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Reference starts with FB-\", () => pm.expect(body.reference).to.match(/^FB-/));",
+                  "pm.test(\"Status is open\", () => pm.expect(body.status).to.eql(\"open\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "9. Least privilege (ISD-024)",
+      "description": "An agent token can call only the agent tools. It cannot change stock or users.",
+      "item": [
+        {
+          "name": "Agent reads low stock (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/stock/low",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "stock",
+                "low"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Agent adds stock (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/stock/in",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "stock",
+                "in"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"medicine_id\": \"{{panadolId}}\",\n  \"branch_id\": \"{{branchId}}\",\n  \"batch_no\": \"AGENT-TRY\",\n  \"expiry_date\": \"2027-12-31\",\n  \"quantity\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Agent lists users (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Agent lists feedback (403)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/feedback",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "feedback"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8083"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@pharmacy.local"
+    },
+    {
+      "key": "adminPassword",
+      "value": "admin123"
+    },
+    {
+      "key": "agentEmail",
+      "value": "agent@cfcpharmacy.local"
+    },
+    {
+      "key": "agentPassword",
+      "value": "agent123"
+    },
+    {
+      "key": "branch",
+      "value": "kandy premium"
+    },
+    {
+      "key": "phone",
+      "value": "+94771234567"
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    },
+    {
+      "key": "agentToken",
+      "value": ""
+    },
+    {
+      "key": "panadolId",
+      "value": ""
+    },
+    {
+      "key": "branchId",
+      "value": ""
+    },
+    {
+      "key": "orderRef",
+      "value": ""
+    },
+    {
+      "key": "prescriptionRef",
+      "value": ""
+    }
+  ]
+}
