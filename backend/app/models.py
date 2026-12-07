@@ -20,6 +20,20 @@ def to_object_id(value: str | ObjectId | None) -> ObjectId | None:
     return None
 
 
+def _value_out(v: Any) -> Any:
+    """Convert one value, and any ObjectId or date nested inside it (for
+    example `history[].by`), into something JSON can hold."""
+    if isinstance(v, ObjectId):
+        return str(v)
+    if isinstance(v, (datetime, date)):
+        return v.isoformat()
+    if isinstance(v, dict):
+        return {k: _value_out(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_value_out(x) for x in v]
+    return v
+
+
 def doc_out(doc: dict[str, Any] | None) -> dict[str, Any] | None:
     """Convert a Mongo document into a JSON-serializable dict."""
     if doc is None:
@@ -28,12 +42,8 @@ def doc_out(doc: dict[str, Any] | None) -> dict[str, Any] | None:
     for k, v in doc.items():
         if k == "_id":
             out["id"] = str(v)
-        elif isinstance(v, ObjectId):
-            out[k] = str(v)
-        elif isinstance(v, (datetime, date)):
-            out[k] = v.isoformat()
         else:
-            out[k] = v
+            out[k] = _value_out(v)
     # don't leak the password hash
     out.pop("password_hash", None)
     return out
